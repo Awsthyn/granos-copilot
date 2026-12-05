@@ -59,7 +59,7 @@ uv run python -m app.ingest check                # chequeos de calidad; sale con
 | Productores y operaciones | Generados (`app/ingest/demo.py`): razón social con "Demo", CUIT con prefijo 99 | **Ficticio** |
 | Mermas por humedad, contratos de futuros | Normas CABC y reglamentos Matba Rofex, con página (`config/`) | Real, público |
 
-Precios pizarra: datos de [granos.ar](https://granos.ar). Las decisiones de fuentes y calidad están en los ADR-004 a ADR-007.
+Precios pizarra: datos de [granos.ar](https://granos.ar). Los precios publicados con errores evidentes se excluyen con registro en `config/precios_excluidos.yaml`; no se corrigen. Las decisiones de fuentes y calidad están en los ADR-004 a ADR-008.
 
 ## English summary
 

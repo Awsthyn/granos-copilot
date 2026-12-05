@@ -14,6 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
+import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 CSV_FIELDS = (
@@ -191,3 +192,51 @@ def parse_granosar_pizarra_usd(payload: object) -> tuple[date, dict[str, Decimal
         if grano in GRANOSAR_GRANOS and values.usd_tn is not None
     }
     return data.fecha, prices
+
+
+# --- reviewed exclusions -------------------------------------------------------------------
+
+EXCLUSIONS_FILE = Path(__file__).resolve().parents[2] / "config" / "precios_excluidos.yaml"
+
+
+class ExcludedPrice(BaseModel):
+    """A published price reviewed as a source error. Keeps the published value for audit."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    fecha: date
+    grano: Literal["soja", "maiz", "trigo", "girasol"]
+    tipo: Literal["pizarra", "futuro"]
+    plaza: str = Field(min_length=1)
+    posicion: str | None = None
+    valor_publicado: Decimal
+    moneda: Literal["ARS", "USD"]
+    fuente: str = Field(min_length=1)
+    motivo: str = Field(min_length=1)
+    revisado_on: date
+
+    @property
+    def key(self) -> PrecioKey:
+        return (self.fecha, self.grano, self.tipo, self.plaza, self.posicion)
+
+
+class _Exclusions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1]
+    excluded: list[ExcludedPrice]
+
+
+def load_exclusions(path: Path = EXCLUSIONS_FILE) -> list[ExcludedPrice]:
+    raw: object = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return _Exclusions.model_validate(raw).excluded
+
+
+def drop_excluded(
+    rows: Iterable[PrecioRow], exclusions: Iterable[ExcludedPrice]
+) -> tuple[list[PrecioRow], int]:
+    """Rows without the excluded keys, and how many were dropped."""
+    keys = {e.key for e in exclusions}
+    all_rows = list(rows)
+    kept = [row for row in all_rows if row.key not in keys]
+    return kept, len(all_rows) - len(kept)

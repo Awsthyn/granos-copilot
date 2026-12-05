@@ -93,7 +93,7 @@ Decisiones de arquitectura cortas. Una entrada por decisión; si una decisión c
 
 **Decisión:** Opción 2. `python -m app.ingest pizarra` descarga el histórico y lo mezcla en `data/precios.csv`; `python -m app.ingest precios` lo carga con upsert. Cada fila lleva `fuente = "granos.ar (Consiagro / CAC Rosario)"` y `es_ilustrativo = false`. La pizarra se guarda **solo en ARS/t**: la pizarra oficial se publica en pesos, el histórico de granos.ar viene solo en ARS, y la clave única (fecha, grano, tipo, plaza, posición) admite una moneda por serie. El USD de granos.ar se usa solo como control informativo frente al DISPO de A3.
 
-**Trade-off:** Ganamos datos reales, gratis y con histórico, y un archivo revisable en git. Resignamos garantía de continuidad: si granos.ar cambia o cae, la carga manual del CSV es el respaldo. Los valores se cargan tal como se publican, incluso los erróneos. El chequeo de calidad los marca; no los corregimos a mano.
+**Trade-off:** Ganamos datos reales, gratis y con histórico, y un archivo revisable en git. Resignamos garantía de continuidad: si granos.ar cambia o cae, la carga manual del CSV es el respaldo. Los valores se cargan tal como se publican. Los errores evidentes que marca el chequeo de calidad no se corrigen: se excluyen con registro (ADR-008).
 
 **Cuándo revisarla:** si granos.ar deja de publicar, cambia sus condiciones de uso, o aparece una fuente institucional con API.
 
@@ -133,7 +133,7 @@ Decisiones de arquitectura cortas. Una entrada por decisión; si una decisión c
 
 **Decisión:** Opción 2. La base garantiza identidad (claves únicas; la de precios con `NULLS NOT DISTINCT` para que la pizarra, sin posición, no se duplique), integridad referencial y vocabularios cerrados (`tipo`, `moneda`, `estado`, `origen`, `feature`). Las reglas de valor se validan al cargar y se auditan con `check`, que imprime cada chequeo con filas afectadas y un ejemplo, y sale con código 1 si alguno falla. Los rangos plausibles viven en `config/rangos_precios.yaml` como criterio operativo documentado, no como valor oficial. Los días hábiles se aproximan como lunes a viernes, porque todavía no hay un calendario de feriados con fuente: un feriado cuenta como día sin dato y el chequeo tiende a reportar de más.
 
-**Trade-off:** Ganamos un reporte accionable y un único lugar donde ver todos los problemas, incluidos los de la fuente (el chequeo marcó un precio de maíz de 257,3 ARS/t publicado por la fuente el 2025-11-18). Resignamos la garantía dura: un `INSERT` manual puede guardar una fila mala hasta la próxima corrida de `check`.
+**Trade-off:** Ganamos un reporte accionable y un único lugar donde ver todos los problemas, incluidos los de la fuente (el chequeo marcó un precio de maíz de 257,3 ARS/t publicado por la fuente el 2025-11-18, excluido después según ADR-008). Resignamos la garantía dura: un `INSERT` manual puede guardar una fila mala hasta la próxima corrida de `check`.
 
 **Cuándo revisarla:** cuando las reglas estén estabilizadas y P3 escriba operaciones en producción. Ahí, promover los invariantes duros (toneladas > 0, precio > 0, ventana ordenada, precio fijo con precio) a `CHECK` constraints y dejar `check` para lo que no es un invariante (rangos, huecos, duplicados lógicos).
 
@@ -156,3 +156,23 @@ Decisiones de arquitectura cortas. Una entrada por decisión; si una decisión c
 **Trade-off:** Ganamos datos que pasan la validación real de formato sin apuntar a nadie. Resignamos certeza formal: si ARCA llegara a asignar el prefijo 99, habría que cambiarlo.
 
 **Cuándo revisarla:** si aparece un prefijo reservado documentado oficialmente, o si ARCA empieza a usar el 99.
+
+---
+
+## ADR-008: los precios erróneos de la fuente se excluyen con registro, no se corrigen
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-05
+
+**Contexto:** El chequeo de calidad marcó la pizarra de maíz del 2025-11-18 en 257,3 ARS/t, contra 250.800 el día anterior y 258.500 el siguiente: un error de unidad o de decimales de la fuente. Dejarlo hace fallar `check` en cada corrida y ensucia las variaciones. Corregirlo implica inventar un valor.
+
+**Opciones:**
+1. Dejarlo y aceptar que `check` falle.
+2. Corregirlo a mano en el CSV (p. ej. 257.300).
+3. Excluirlo: ese día queda sin precio, y la exclusión se registra con el valor publicado, el motivo y la fecha de revisión.
+
+**Decisión:** Opción 3. `config/precios_excluidos.yaml` lista las claves excluidas. `pizarra` no las escribe en `data/precios.csv` (aunque la fuente las vuelva a publicar), y `precios` no las carga y las borra de la base si estaban.
+
+**Trade-off:** Ganamos una serie limpia sin inventar datos y una traza auditable de cada exclusión. Resignamos ese día de la serie: la variación siguiente se calcula contra el día hábil anterior disponible.
+
+**Cuándo revisarla:** si la fuente corrige el dato (quitar la exclusión y volver a descargar), o si las exclusiones se vuelven frecuentes (señal para cambiar de fuente).

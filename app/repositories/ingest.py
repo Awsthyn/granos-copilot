@@ -4,14 +4,14 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Boolean, Table, literal_column, select
+from sqlalchemy import Boolean, Table, delete, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import EstimacionAgricola, Grano, Operacion, Precio, Productor
 from app.ingest.demo import OperacionDemo, ProductorDemo
 from app.ingest.estimaciones import EstimacionRow
-from app.ingest.precios import PrecioRow
+from app.ingest.precios import PrecioKey, PrecioRow
 
 # asyncpg allows 32767 bind parameters per statement; stay well below it.
 _MAX_PARAMS = 30000
@@ -90,6 +90,23 @@ async def upsert_precios(session: AsyncSession, rows: Iterable[PrecioRow]) -> Up
         values,
         constraint="uq_precios_fecha_grano_tipo_plaza_posicion",
     )
+
+
+async def delete_precios(session: AsyncSession, keys: Iterable[PrecioKey]) -> int:
+    """Delete prices by natural key (posicion NULL matches pizarra rows); returns rows deleted."""
+    ids = await grano_ids(session)
+    deleted = 0
+    for fecha, grano, tipo, plaza, posicion in keys:
+        statement = delete(Precio).where(
+            Precio.fecha == fecha,
+            Precio.grano_id == ids[grano],
+            Precio.tipo == tipo,
+            Precio.plaza == plaza,
+            Precio.posicion.is_not_distinct_from(posicion),
+        )
+        removed = await session.scalars(statement.returning(Precio.id))
+        deleted += len(removed.all())
+    return deleted
 
 
 async def upsert_estimaciones(session: AsyncSession, rows: Iterable[EstimacionRow]) -> UpsertResult:

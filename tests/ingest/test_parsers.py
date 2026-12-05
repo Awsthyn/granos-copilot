@@ -13,6 +13,8 @@ from app.ingest.precios import (
     GRANOSAR_FUENTE,
     PrecioRow,
     PriceFileError,
+    drop_excluded,
+    load_exclusions,
     merge_rows,
     parse_granosar_historico,
     parse_granosar_pizarra_usd,
@@ -216,3 +218,32 @@ def test_check_table_lists_each_check_with_count_and_example() -> None:
         ["hueco_en_serie", "FALLA", "2", "soja pizarra Rosario: sin datos"],
     ]
     assert "1 chequeo(s) con problemas" in table
+
+
+# --- reviewed exclusions -------------------------------------------------------------------
+
+
+def test_exclusions_file_is_valid_and_keeps_the_published_value() -> None:
+    """Protects the exclusion audit trail; rejects an entry without published value or reason."""
+    exclusions = load_exclusions()
+
+    maiz = next(
+        e for e in exclusions if e.key == (date(2025, 11, 18), "maiz", "pizarra", "Rosario", None)
+    )
+    assert maiz.valor_publicado == Decimal("257.3")
+    assert maiz.motivo
+
+
+def test_excluded_price_is_dropped_even_if_the_source_republishes_it() -> None:
+    """Protects the cleaned series; rejects a re-download bringing back the excluded price."""
+    payload = {
+        "data": {
+            "unidad": "ARS/tn",
+            "serie": [{"fecha": "2025-11-18", "soja": 330000, "maiz": 257.3}],
+        }
+    }
+
+    rows, skipped = drop_excluded(parse_granosar_historico(payload), load_exclusions())
+
+    assert [(r.grano, r.precio) for r in rows] == [("soja", Decimal(330000))]
+    assert skipped == 1

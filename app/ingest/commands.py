@@ -17,6 +17,8 @@ from app.ingest.demo import DEFAULT_SEED, generate
 from app.ingest.estimaciones import iter_estimaciones
 from app.ingest.precios import (
     PrecioRow,
+    drop_excluded,
+    load_exclusions,
     merge_rows,
     parse_granosar_historico,
     parse_granosar_pizarra_usd,
@@ -42,10 +44,15 @@ async def load_estimaciones(sessions: async_sessionmaker[AsyncSession], path: Pa
 
 
 async def load_precios(sessions: async_sessionmaker[AsyncSession], path: Path) -> str:
-    rows = await asyncio.to_thread(read_precios_csv, path)
+    exclusions = await asyncio.to_thread(load_exclusions)
+    rows, skipped = drop_excluded(await asyncio.to_thread(read_precios_csv, path), exclusions)
     async with sessions.begin() as session:
         result = await repo.upsert_precios(session, rows)
-    return f"precios: {len(rows)} filas leídas, {_counts(result)}"
+        deleted = await repo.delete_precios(session, [e.key for e in exclusions])
+    return (
+        f"precios: {len(rows) + skipped} filas leídas, {_counts(result)}; "
+        f"{skipped} excluida(s) por config/precios_excluidos.yaml, {deleted} borrada(s) de la base"
+    )
 
 
 async def load_demo(sessions: async_sessionmaker[AsyncSession], seed: int = DEFAULT_SEED) -> str:
@@ -62,7 +69,7 @@ async def load_demo(sessions: async_sessionmaker[AsyncSession], seed: int = DEFA
 
 
 def _merge_into_csv(path: Path, new_rows: Sequence[PrecioRow]) -> list[PrecioRow]:
-    existing = read_precios_csv(path) if path.exists() else []
+    existing, _ = drop_excluded(read_precios_csv(path) if path.exists() else [], load_exclusions())
     merged = merge_rows(existing, new_rows)
     write_precios_csv(path, merged)
     return merged
@@ -74,10 +81,12 @@ async def download_pizarra(path: Path, dias: int) -> str:
         response = await http.get(f"{GRANOSAR_BASE_URL}/pizarra/historico", params={"dias": dias})
         response.raise_for_status()
         new_rows = parse_granosar_historico(response.json())
+    new_rows, skipped = drop_excluded(new_rows, await asyncio.to_thread(load_exclusions))
     merged = await asyncio.to_thread(_merge_into_csv, path, new_rows)
     return (
-        f"pizarra granos.ar: {len(new_rows)} precios descargados; {path} tiene {len(merged)} "
-        "filas. Cargalos con `python -m app.ingest precios`."
+        f"pizarra granos.ar: {len(new_rows)} precios descargados ({skipped} excluido(s) por "
+        f"config/precios_excluidos.yaml); {path} tiene {len(merged)} filas. "
+        "Cargalos con `python -m app.ingest precios`."
     )
 
 

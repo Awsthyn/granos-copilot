@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ingest.commands import load_demo, load_estimaciones, load_precios
 from app.ingest.precios import PrecioRow, write_precios_csv
+from app.repositories.ingest import upsert_precios
 
 Sessions = async_sessionmaker[AsyncSession]
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -101,3 +102,21 @@ async def test_estimaciones_load_twice_is_identical(sessions: Sessions) -> None:
     assert await _snapshot(sessions, query) == after_first
     assert {row[0] for row in after_first} == {"soja total", "soja 2da", "maíz", "girasol"}
     assert ("soja 2da", "2023/2024", "22049", None, None) in after_first
+
+
+async def test_excluded_price_is_not_loaded_and_is_deleted(
+    sessions: Sessions, tmp_path: Path
+) -> None:
+    """Protects reviewed exclusions; rejects loading the excluded price or keeping an old copy."""
+    excluded = _row(date(2025, 11, 18), "257.3", grano="maiz", fuente="granos.ar")
+    async with sessions.begin() as session:
+        await upsert_precios(session, [excluded])  # loaded before the exclusion existed
+    csv_path = tmp_path / "precios.csv"
+    write_precios_csv(csv_path, [excluded, _row(date(2025, 11, 19), "258500", grano="maiz")])
+
+    message = await load_precios(sessions, csv_path)
+
+    assert "1 excluida(s)" in message
+    assert "1 borrada(s)" in message
+    rows = await _snapshot(sessions, "SELECT fecha, precio FROM precios")
+    assert rows == [(date(2025, 11, 19), Decimal("258500.00"))]

@@ -17,7 +17,8 @@ sources:
     retrieved_on: 2026-12-05
     note: >-
       Excluded from the observed minimum: maíz 2025-11-18 = 257.3 ARS/t, an evident source
-      error (the surrounding days are ~270,000 ARS/t). The check is expected to flag it.
+      error (250,800 the day before, 258,500 the day after). The check flagged it and it is now
+      excluded from the loads (config/precios_excluidos.yaml, ADR-008).
   usd:
     description: >-
       Pizarra Rosario en USD/t del 2026-12-03 (granos.ar, tipo de cambio BNA divisas 1612) y

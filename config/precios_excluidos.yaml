@@ -1,0 +1,19 @@
+# Published prices reviewed and excluded as source errors. The loaders skip these keys
+# (`pizarra` does not write them to the CSV; `precios` does not load them and deletes them
+# from the database if present). Exclude a price only when it is clearly an error, and record
+# the value as published, why it was excluded and when it was reviewed. Never replace it with
+# a guessed value: the day simply has no price (ADR-008).
+schema_version: 1
+excluded:
+  - fecha: 2025-11-18
+    grano: maiz
+    tipo: pizarra
+    plaza: Rosario
+    posicion: null
+    valor_publicado: 257.3
+    moneda: ARS
+    fuente: "granos.ar /api/v1/pizarra/historico (Consiagro / CAC Rosario)"
+    motivo: >-
+      Unit/decimal error: 257.3 ARS/t against 250,800 (2025-11-17) and 258,500 (2025-11-19);
+      flagged by `check` (precio_fuera_de_rango).
+    revisado_on: 2026-12-05
