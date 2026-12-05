@@ -13,8 +13,24 @@ Copiloto con IA para la mesa comercial de una corredora de granos ficticia de Ar
 - Discovery de cada pedido: [`docs/discovery/`](docs/discovery/)
 - Decisiones de arquitectura: [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
-**Estado:** fase de discovery. Todavía no hay código de la aplicación.
+**Estado:** esqueleto técnico (fase C1): API con `/health`, capa de proveedores de LLM y una web que muestra el estado de la API. Todavía no hay funcionalidades de negocio.
+
+## Cómo correrlo
+
+```bash
+# API (Python 3.12+, uv)
+cp .env.example .env          # completar las claves
+uv sync
+uv run uvicorn app.main:app --reload
+uv run pytest                 # sin claves ni red: usa un proveedor falso
+
+# Web
+cd web
+cp .env.example .env.local
+npm install
+npm run dev
+```
 
 ## English summary
 
-Portfolio prototype (Forward Deployed Engineer style): an AI copilot for the trading desk of a **fictional** Argentine grain brokerage. It tackles three business requests with three approaches: an n8n-orchestrated daily market report (LLM logic in the API), a tool-calling + RAG assistant that never does math or free-form SQL itself, and structured extraction of sales confirmations with mandatory human review. Stack: Python/FastAPI, Postgres + pgvector (Neon), Gemini or Anthropic, Next.js, n8n — all on free tiers. Status: discovery phase, no application code yet.
+Portfolio prototype (Forward Deployed Engineer style): an AI copilot for the trading desk of a **fictional** Argentine grain brokerage. It tackles three business requests with three approaches: an n8n-orchestrated daily market report (LLM logic in the API), a tool-calling + RAG assistant that never does math or free-form SQL itself, and structured extraction of sales confirmations with mandatory human review. Stack: Python/FastAPI, Postgres + pgvector (Neon), Gemini or Anthropic, Next.js, n8n — all on free tiers. Status: technical skeleton (API health check, LLM provider layer, status page); no business features yet.

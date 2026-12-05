@@ -58,6 +58,8 @@ routers  ->  services  ->  repositories
 
 - **No unit test calls a real LLM API.** Use the fake deterministic provider from `app/llm/`.
 - Real LLM calls only in evals, marked (e.g. `@pytest.mark.eval`), excluded from the default run, and executed by hand.
+- `tests/conftest.py` blocks DNS resolution of non-local hosts in every non-eval test; do not weaken it.
+- Manual check of the real provider (spends quota, never in CI): `uv run python -m app.scripts.llm_smoke`.
 - Unit tests must not depend on network access or on Neon; use a local/test Postgres or fixtures.
 - Parsers of external sources are tested against saved fixtures.
 
@@ -91,7 +93,7 @@ uv run pytest
 If `/web` was touched, also:
 
 ```bash
-cd web && npm run lint && npm run build
+cd web && npm run lint && npm run typecheck && npm run build
 ```
 
 All green, or explicitly state what failed and why.
