@@ -19,6 +19,10 @@ _ENV_VARS = (
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_CHAT_ID",
     "BRIEF_API_TOKEN",
+    "A3_BASE_URL",
+    "A3_USERNAME",
+    "A3_PASSWORD",
+    "A3_ACCOUNT",
 )
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", None, ""})

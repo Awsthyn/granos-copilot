@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     telegram_chat_id: str | None = None
     brief_api_token: SecretStr | None = None
 
+    # A3 Mercados API (futures settlement prices). The default base URL is the
+    # reMarkets test environment; its data must be verified against A3's official
+    # settlement prices before being treated as real (see docs/DECISIONS.md).
+    a3_base_url: str = "https://api.remarkets.primary.com.ar"
+    a3_username: str | None = None
+    a3_password: SecretStr | None = None
+    a3_account: str | None = None
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_cors_origins(cls, value: object) -> object:

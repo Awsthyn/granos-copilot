@@ -47,3 +47,9 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Source documents (not redistributed; see README for where to download them)
+data/normas/
+
+# Personal project guide
+04-proyecto-c-granos-copilot.md

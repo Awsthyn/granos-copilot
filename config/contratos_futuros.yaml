@@ -1,0 +1,86 @@
+# Futures contract specifications, transcribed from each contract's rulebook
+# ("Reglamento del Contrato de Futuros de ... en Dólares", Matba Rofex S.A.).
+# Every value cites the page and numbered section of its document.
+# Items the rulebooks delegate to a market Circular are listed under
+# `set_by_circular`: they are NOT in these documents, so the assistant must say so
+# instead of giving a value.
+schema_version: 1
+contracts:
+  soja:
+    name: "Futuro de Soja en Dólares"
+    market: "Matba Rofex S.A."
+    underlying: "Soja, según Norma de Calidad para la Comercialización"
+    underlying_section: "1"
+    contract_size_t: 100
+    contract_size_section: "3"
+    quote_currency: USD
+    quote_unit: "USD/t"
+    quote_section: "4"
+    series: "Cada uno de los meses del año"
+    series_section: "5"
+    last_trading_day: "La última rueda previa a las últimas cinco (5) ruedas del mes pactado para la entrega"
+    last_trading_day_section: "7"
+    settlement: "Entrega/recepción del activo subyacente"
+    settlement_section: "11"
+    cash_flows: "En pesos, al tipo de cambio de referencia publicado diariamente por el Mercado"
+    cash_flows_section: "12"
+    set_by_circular: [destinations, trading_hours, min_price_tick]
+    source:
+      document: "Reglamento del Contrato de Futuros de Soja en Dólares"
+      version: "Aprobado por Resolución CNV Nº RESFC-2021-21339-APN-DIR#CNV del 12 de agosto de 2021"
+      url: "https://www.matbarofex.com.ar/"  # site printed on the document; direct PDF URL not recorded
+      retrieved_on: 2026-12-05
+      file: "data/normas/Reglamento futuro de soja en dólares.pdf"
+      page: 1
+  maiz:
+    name: "Futuro de Maíz en Dólares"
+    market: "Matba Rofex S.A."
+    underlying: "Maíz Colorado, tipo duro, según Norma de Calidad para la Comercialización"
+    underlying_section: "1"
+    contract_size_t: 100
+    contract_size_section: "3"
+    quote_currency: USD
+    quote_unit: "USD/t"
+    quote_section: "4"
+    series: "Cada uno de los meses del año"
+    series_section: "5"
+    last_trading_day: "La última rueda previa a las últimas cinco (5) ruedas del mes pactado para la entrega"
+    last_trading_day_section: "7"
+    settlement: "Entrega/recepción del activo subyacente"
+    settlement_section: "11"
+    cash_flows: "En pesos, al tipo de cambio de referencia publicado diariamente por el Mercado"
+    cash_flows_section: "12"
+    set_by_circular: [destinations, trading_hours, min_price_tick]
+    source:
+      document: "Reglamento del Contrato de Futuros de Maíz en Dólares"
+      version: "Aprobado por Resolución CNV Nº RESFC-2021-21339-APN-DIR#CNV del 12 de agosto de 2021"
+      url: "https://www.matbarofex.com.ar/"  # site printed on the document; direct PDF URL not recorded
+      retrieved_on: 2026-12-05
+      file: "data/normas/Reglamento futuros de maíz en dólares.pdf"
+      page: 1
+  trigo:
+    name: "Futuro de Trigo en Dólares"
+    market: "Matba Rofex S.A."
+    underlying: "Trigo Pan, tipo duro, grado dos, según Norma de Calidad para la Comercialización"
+    underlying_section: "1"
+    contract_size_t: 100
+    contract_size_section: "3"
+    quote_currency: USD
+    quote_unit: "USD/t"
+    quote_section: "4"
+    series: "Cada uno de los meses del año"
+    series_section: "5"
+    last_trading_day: "La última rueda previa a las últimas cinco (5) ruedas del mes pactado para la entrega"
+    last_trading_day_section: "7"
+    settlement: "Entrega/recepción del activo subyacente"
+    settlement_section: "11"
+    cash_flows: "En pesos, al tipo de cambio de referencia publicado diariamente por el Mercado"
+    cash_flows_section: "12"
+    set_by_circular: [destinations, trading_hours, min_price_tick]
+    source:
+      document: "Reglamento del Contrato de Futuros de Trigo en Dólares"
+      version: "Aprobado por Resolución CNV Nº RESFC-2021-21339-APN-DIR#CNV del 12 de agosto de 2021"
+      url: "https://www.matbarofex.com.ar/"  # site printed on the document; direct PDF URL not recorded
+      retrieved_on: 2026-12-05
+      file: "data/normas/Reglamento futuros de trigo en dólares.pdf"
+      page: 1
