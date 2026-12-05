@@ -13,7 +13,7 @@ Copiloto con IA para la mesa comercial de una corredora de granos ficticia de Ar
 - Discovery de cada pedido: [`docs/discovery/`](docs/discovery/)
 - Decisiones de arquitectura: [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
-**Estado:** fase C2, modelo de datos y carga. La base (Postgres + pgvector) tiene granos, precios, productores, operaciones, estimaciones agrícolas y telemetría de LLM, más tres vistas documentadas. Hay comandos de carga idempotentes y chequeos de calidad. Todavía no hay funcionalidades de negocio con LLM.
+**Estado:** fase C3, informe diario (P1, ciclo 1). `GET /brief/daily` arma un snapshot de precios desde la base, le pide al LLM un informe corto y verifica que cada número del texto salga de los datos (si no, reintenta una vez y después usa una plantilla sin LLM). n8n lo pide a las 7:30 y lo manda por Telegram: ver [`n8n/README.md`](n8n/README.md). La fase C2 dejó el modelo de datos, las cargas idempotentes y los chequeos de calidad.
 
 ## Cómo correrlo
 
@@ -63,4 +63,4 @@ Precios pizarra: datos de [granos.ar](https://granos.ar). Los precios publicados
 
 ## English summary
 
-Portfolio prototype (Forward Deployed Engineer style): an AI copilot for the trading desk of a **fictional** Argentine grain brokerage. It tackles three business requests with three approaches: an n8n-orchestrated daily market report (LLM logic in the API), a tool-calling + RAG assistant that never does math or free-form SQL itself, and structured extraction of sales confirmations with mandatory human review. Stack: Python/FastAPI, Postgres + pgvector (Neon), Gemini or Anthropic, Next.js, n8n — all on free tiers. Status: phase C2 — data model (Postgres + pgvector, three documented SQL views), idempotent loaders for public prices (granos.ar pizarra, A3 futures settlements), MAGyP crop estimates and fictitious demo producers/sales, plus data-quality checks; no LLM business features yet.
+Portfolio prototype (Forward Deployed Engineer style): an AI copilot for the trading desk of a **fictional** Argentine grain brokerage. It tackles three business requests with three approaches: an n8n-orchestrated daily market report (LLM logic in the API), a tool-calling + RAG assistant that never does math or free-form SQL itself, and structured extraction of sales confirmations with mandatory human review. Stack: Python/FastAPI, Postgres + pgvector (Neon), Gemini or Anthropic, Next.js, n8n — all on free tiers. Status: phase C3 — daily market brief (`GET /brief/daily`, bearer-token protected): a deterministic price snapshot, an LLM-written comment checked by a guardrail that rejects any number not in the data (one retry, then a template fallback), stored once per day, delivered by an n8n workflow via Telegram. Phase C2 delivered the data model, idempotent loaders and data-quality checks.

@@ -1,0 +1,74 @@
+"""Shared FastAPI dependencies: settings, DB sessions, LLM factory, clock and auth."""
+
+import secrets
+from datetime import date, datetime
+from typing import Annotated
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import Settings
+from app.llm.base import LLMProvider
+from app.llm.errors import LLMConfigError
+from app.llm.factory import build_llm_provider
+from app.repositories.llm_calls import DbCallLogger
+from app.services.daily_brief import LLMFactory
+
+# The brokerage's calendar: "today's brief" is today in Buenos Aires, wherever the server runs.
+BUSINESS_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+def get_settings_dep(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def get_sessions(request: Request) -> async_sessionmaker[AsyncSession]:
+    sessions: async_sessionmaker[AsyncSession] | None = request.app.state.sessions
+    if sessions is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "DATABASE_URL is not configured")
+    return sessions
+
+
+def get_today() -> date:
+    return datetime.now(BUSINESS_TZ).date()
+
+
+def get_brief_llm_factory(
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+) -> LLMFactory:
+    """Builds the provider only when a brief is actually generated (not for cached ones)."""
+
+    def factory() -> LLMProvider:
+        try:
+            return build_llm_provider(settings, DbCallLogger(sessions, feature="brief"))
+        except LLMConfigError as exc:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
+
+    return factory
+
+
+def require_brief_token(
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> None:
+    """`Authorization: Bearer <BRIEF_API_TOKEN>`. Without a configured token the route is closed."""
+    expected = settings.brief_api_token.get_secret_value() if settings.brief_api_token else ""
+    if not expected:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "BRIEF_API_TOKEN is not configured"
+        )
+    supplied = (
+        credentials.credentials if credentials and credentials.scheme.lower() == "bearer" else ""
+    )
+    if not secrets.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "invalid or missing bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )

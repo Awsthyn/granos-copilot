@@ -27,7 +27,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 GRANOS = ("soja", "maiz", "trigo", "girasol")
@@ -165,3 +165,26 @@ class LLMCall(Base):
     latency_ms: Mapped[int] = mapped_column(Integer)
     ok: Mapped[bool] = mapped_column(Boolean)
     error_type: Mapped[str | None] = mapped_column(Text)
+
+
+class Brief(Base):
+    """A generated daily market report (P1). Several rows per day only with `force=true`."""
+
+    __tablename__ = "briefs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    brief_date: Mapped[date] = mapped_column(Date, index=True)
+    snapshot_date: Mapped[date] = mapped_column(Date)
+    titulo: Mapped[str] = mapped_column(Text)
+    bullets: Mapped[list[str]] = mapped_column(JSONB)
+    cierre: Mapped[str] = mapped_column(Text)
+    cifras_usadas: Mapped[list[str]] = mapped_column(JSONB)
+    texto: Mapped[str] = mapped_column(Text)
+    texto_telegram: Mapped[str] = mapped_column(Text)
+    fallback: Mapped[bool] = mapped_column(Boolean)
+    fallback_reason: Mapped[str | None] = mapped_column(Text)
+    stale: Mapped[bool] = mapped_column(Boolean)
+    llm_attempts: Mapped[int] = mapped_column(Integer)
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(80))

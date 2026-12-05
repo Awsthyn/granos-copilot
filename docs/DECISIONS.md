@@ -176,3 +176,27 @@ Decisiones de arquitectura cortas. Una entrada por decisión; si una decisión c
 **Trade-off:** Ganamos una serie limpia sin inventar datos y una traza auditable de cada exclusión. Resignamos ese día de la serie: la variación siguiente se calcula contra el día hábil anterior disponible.
 
 **Cuándo revisarla:** si la fuente corrige el dato (quitar la exclusión y volver a descargar), o si las exclusiones se vuelven frecuentes (señal para cambiar de fuente).
+
+---
+
+## ADR-009: Telegram para el prototipo; WhatsApp Business API para producción
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-05
+
+**Contexto:** El informe diario (P1) tiene que llegar al teléfono de los productores. En el campo el canal habitual es WhatsApp, pero enviar mensajes automáticos por WhatsApp requiere la WhatsApp Business Platform de Meta. El prototipo tiene que funcionar sin costo y sin trámites.
+
+**Opciones:**
+1. Telegram Bot API.
+2. WhatsApp Business Platform (Cloud API de Meta o un proveedor BSP).
+3. Mail.
+
+**Decisión:** Opción 1 para el prototipo: un bot de Telegram se crea en minutos con @BotFather, la API es gratuita, no exige aprobación de mensajes y n8n trae el nodo. La API devuelve el texto ya escapado para MarkdownV2 (`texto_telegram`). Para producción, la opción 2.
+
+**Trade-off:** Ganamos un canal real, gratis e inmediato para demostrar el flujo de punta a punta. Resignamos el canal que usan los productores: pocos tienen Telegram. Pasar a WhatsApp implica:
+- **Alta en Meta:** cuenta de Meta Business verificada, un número de teléfono dedicado (no puede estar en uso en la app de WhatsApp) y la app de WhatsApp Business configurada, directo en la Cloud API o a través de un BSP.
+- **Plantillas:** los mensajes que inicia la empresa fuera de la ventana de 24 horas desde el último mensaje del usuario tienen que usar plantillas preaprobadas por Meta. El informe diario sería una plantilla con variables, y el texto libre del LLM tendría que entrar en esas variables respetando las políticas de la categoría.
+- **Opt-in:** cada productor tiene que haber aceptado recibir mensajes.
+- **Costo:** Meta cobra por mensaje de plantilla entregado, según categoría (marketing, utilidad, autenticación) y país del destinatario; un BSP suma su propio cargo. Hay que consultar la tarifa vigente de Meta antes de presupuestar: no la fijamos acá porque cambia.
+
+**Cuándo revisarla:** cuando el prototipo pase a una prueba con productores reales, o si la corredora ya tiene una cuenta de WhatsApp Business verificada.
