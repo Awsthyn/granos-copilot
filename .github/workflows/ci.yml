@@ -17,6 +17,24 @@ jobs:
     runs-on: ubuntu-latest
     # No API keys on purpose: unit tests use the fake LLM provider, and the test suite
     # blocks DNS resolution of external hosts. Real LLM calls (evals, llm_smoke) run by hand.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: granos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Disposable database for the DB tests (schema dropped and re-created). In CI the
+      # DB tests fail instead of skipping when it is unreachable.
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/granos_test
     steps:
       - uses: actions/checkout@v7
 

@@ -1,0 +1,96 @@
+{
+    "meta": {
+        "fuente": "granos.ar",
+        "atribucion": "Uso libre. Si publicás estos datos, por favor atribuí a granos.ar (https://granos.ar).",
+        "version": "1.0",
+        "generado_en": "2026-12-05T14:59:37.645Z"
+    },
+    "data": {
+        "unidad": "ARS/tn",
+        "nota": "Precios pizarra Cámara Arbitral de Rosario por rueda (null = sin cotización). Para USD/tn usar el tipo de cambio BNA divisas de cada fecha.",
+        "serie": [
+            {
+                "fecha": "2026-11-19",
+                "trigo": 294084,
+                "maiz": 272000,
+                "sorgo": 287860,
+                "soja": 550000,
+                "girasol": 746880
+            },
+            {
+                "fecha": "2026-11-20",
+                "trigo": 298490,
+                "maiz": 270212,
+                "sorgo": 282780,
+                "soja": 560000,
+                "girasol": 754080
+            },
+            {
+                "fecha": "2026-11-24",
+                "trigo": 293040,
+                "maiz": 272448,
+                "sorgo": 286700,
+                "soja": 570000,
+                "girasol": 760320
+            },
+            {
+                "fecha": "2026-11-25",
+                "trigo": 303000,
+                "maiz": 271000,
+                "sorgo": 290000,
+                "soja": 574700,
+                "girasol": 765600
+            },
+            {
+                "fecha": "2026-11-26",
+                "trigo": 297000,
+                "maiz": 270725,
+                "sorgo": 289500,
+                "soja": 570000,
+                "girasol": 748475
+            },
+            {
+                "fecha": "2026-11-27",
+                "trigo": 295000,
+                "maiz": 271320,
+                "sorgo": 295260,
+                "soja": 575000,
+                "girasol": 742140
+            },
+            {
+                "fecha": "2026-11-30",
+                "trigo": 291390,
+                "maiz": 272200,
+                "sorgo": 296190,
+                "soja": 570000,
+                "girasol": 728460
+            },
+            {
+                "fecha": "2026-12-01",
+                "trigo": 299100,
+                "maiz": 276600,
+                "sorgo": 297480,
+                "soja": 580000,
+                "girasol": 723600
+            },
+            {
+                "fecha": "2026-12-02",
+                "trigo": 313170,
+                "maiz": 282660,
+                "sorgo": 297110,
+                "soja": 575000,
+                "girasol": 722700
+            },
+            {
+                "fecha": "2026-12-03",
+                "trigo": 318600,
+                "maiz": 288000,
+                "sorgo": 297670,
+                "soja": 575000,
+                "girasol": 716000
+            }
+        ],
+        "ruedas": 10,
+        "fuente_precios": "Consiagro / CAC Rosario"
+    }
+}

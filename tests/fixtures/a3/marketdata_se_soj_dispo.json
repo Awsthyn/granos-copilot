@@ -1,0 +1,12 @@
+{
+ "status": "OK",
+ "marketData": {
+  "SE": {
+   "price": 356.5,
+   "size": null,
+   "date": 1796342400000
+  }
+ },
+ "depth": 1,
+ "aggregated": true
+}

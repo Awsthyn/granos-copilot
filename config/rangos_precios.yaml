@@ -1,0 +1,70 @@
+# Plausible price ranges per grain and currency, used ONLY by the data-quality check
+# (`python -m app.ingest check`) to flag prices that are probably load or source errors.
+#
+# These are NOT official values or market limits: they are an operational criterion of the
+# scenario ("supuesto del escenario"), derived from observed public prices as follows:
+#   min = 0.5 x lowest observed price   (rounded down: ARS to 1000, USD to 10)
+#   max = 2.0 x highest observed price  (rounded up:   ARS to 1000, USD to 10)
+# The wide band tolerates ARS inflation and normal volatility while catching unit and
+# decimal errors (e.g. a price typed in thousands). Review it when prices drift.
+schema_version: 1
+method: "min = 0.5 x mínimo observado; max = 2.0 x máximo observado (criterio operativo, no oficial)"
+sources:
+  ars:
+    description: "Pizarra Cámara Arbitral de Rosario, histórico de 365 ruedas (2025-06-05 a 2026-12-03), ARS/t"
+    url: "https://granosar.lfcaucino.workers.dev/api/v1/pizarra/historico?dias=365"
+    publisher: "granos.ar (fuente declarada: Consiagro / CAC Rosario)"
+    retrieved_on: 2026-12-05
+    note: >-
+      Excluded from the observed minimum: maíz 2025-11-18 = 257.3 ARS/t, an evident source
+      error (the surrounding days are ~270,000 ARS/t). The check is expected to flag it.
+  usd:
+    description: >-
+      Pizarra Rosario en USD/t del 2026-12-03 (granos.ar, tipo de cambio BNA divisas 1612) y
+      precios de ajuste de futuros Rosario en USD/t de la rueda 2026-12-04 (todas las posiciones
+      con ajuste publicado). Girasol: solo pizarra (no hay futuro de girasol en Rosario).
+    url: "https://granosar.lfcaucino.workers.dev/api/v1/pizarra ; https://api.remarkets.primary.com.ar/rest/marketdata/get"
+    publisher: "granos.ar; A3 Mercados (vía API reMarkets)"
+    retrieved_on: 2026-12-05
+ranges:
+  # observed: [lowest, highest] used to derive min/max
+  - grano: soja
+    moneda: ARS
+    observed: [315000, 580000]
+    min: 157000
+    max: 1160000
+  - grano: maiz
+    moneda: ARS
+    observed: [198000, 299000]
+    min: 99000
+    max: 598000
+  - grano: trigo
+    moneda: ARS
+    observed: [226700, 357714]
+    min: 113000
+    max: 716000
+  - grano: girasol
+    moneda: ARS
+    observed: [379000, 812490]
+    min: 189000
+    max: 1625000
+  - grano: soja
+    moneda: USD
+    observed: [344.0, 366.0]
+    min: 170
+    max: 740
+  - grano: maiz
+    moneda: USD
+    observed: [178.66, 198.8]
+    min: 80
+    max: 400
+  - grano: trigo
+    moneda: USD
+    observed: [197.64, 230.7]
+    min: 90
+    max: 470
+  - grano: girasol
+    moneda: USD
+    observed: [444.17, 444.17]
+    min: 220
+    max: 890

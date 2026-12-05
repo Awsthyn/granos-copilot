@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import Settings, get_settings
+from app.core.domain_config import DomainConfig, get_domain_config
 from app.routers import health
 
 DESCRIPTION = """
@@ -21,9 +22,16 @@ Nothing this API returns is investment advice.
 """
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the FastAPI app. Accepts explicit settings so tests can inject their own."""
+def create_app(
+    settings: Settings | None = None, domain_config: DomainConfig | None = None
+) -> FastAPI:
+    """Build the FastAPI app. Accepts explicit settings so tests can inject their own.
+
+    Loads the domain files in `config/` first: if one lacks its source, version or page,
+    this raises `DomainConfigError` and the server does not start.
+    """
     settings = settings or get_settings()
+    domain_config = domain_config or get_domain_config()
 
     app = FastAPI(
         title="granos-copilot API",
@@ -39,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_methods=["GET", "POST"],
             allow_headers=["*"],
         )
+    app.state.domain_config = domain_config
     app.include_router(health.router)
     return app
 

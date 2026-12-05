@@ -1,0 +1,167 @@
+"""ORM models. The schema itself is owned by Alembic (alembic/versions); keep both in sync.
+
+Table and column names are Spanish domain terms on purpose: they mirror the business
+vocabulary of the discovery docs (granos, precios, productores, operaciones).
+
+Value-level business rules (price > 0, tons > 0, delivery window order, fixed-price sales
+carry a price, plausible price ranges) are NOT database constraints: ingestion validates them
+and `python -m app.ingest check` audits what is stored (see ADR-006). The database enforces
+identity, references and closed vocabularies.
+"""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+GRANOS = ("soja", "maiz", "trigo", "girasol")
+TIPOS_PRECIO = ("pizarra", "futuro")
+MONEDAS = ("ARS", "USD")
+TIPOS_OPERACION = ("venta_disponible", "venta_forward", "a_fijar")
+ESTADOS_OPERACION = ("confirmada", "entregada", "anulada")
+ORIGENES_OPERACION = ("manual", "extraccion")
+LLM_FEATURES = ("brief", "agent", "extraction", "rag")
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    quoted = ", ".join(f"'{value}'" for value in values)
+    return f"{column} IN ({quoted})"
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Grano(Base):
+    __tablename__ = "granos"
+    __table_args__ = (CheckConstraint(_in("codigo", GRANOS), name="ck_granos_codigo"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    codigo: Mapped[str] = mapped_column(String(10), unique=True)
+    nombre: Mapped[str] = mapped_column(String(40))
+
+
+class Precio(Base):
+    __tablename__ = "precios"
+    __table_args__ = (
+        # NULLS NOT DISTINCT: pizarra rows (posicion NULL) are unique per day, grain and plaza.
+        UniqueConstraint(
+            "fecha",
+            "grano_id",
+            "tipo",
+            "plaza",
+            "posicion",
+            name="uq_precios_fecha_grano_tipo_plaza_posicion",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint(_in("tipo", TIPOS_PRECIO), name="ck_precios_tipo"),
+        CheckConstraint(_in("moneda", MONEDAS), name="ck_precios_moneda"),
+        CheckConstraint(
+            "(tipo = 'pizarra' AND posicion IS NULL) OR (tipo = 'futuro' AND posicion IS NOT NULL)",
+            name="ck_precios_posicion_segun_tipo",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date)
+    grano_id: Mapped[int] = mapped_column(ForeignKey("granos.id"))
+    tipo: Mapped[str] = mapped_column(String(10))
+    plaza: Mapped[str] = mapped_column(String(40))
+    posicion: Mapped[str | None] = mapped_column(String(10))
+    precio: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    moneda: Mapped[str] = mapped_column(String(3))
+    fuente: Mapped[str] = mapped_column(String(120))
+    es_ilustrativo: Mapped[bool] = mapped_column(Boolean)
+
+
+class Productor(Base):
+    __tablename__ = "productores"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    razon_social: Mapped[str] = mapped_column(String(120))
+    cuit: Mapped[str] = mapped_column(String(13), unique=True)
+    localidad: Mapped[str] = mapped_column(String(80))
+    provincia: Mapped[str] = mapped_column(String(60))
+
+
+class Operacion(Base):
+    __tablename__ = "operaciones"
+    __table_args__ = (
+        CheckConstraint(_in("tipo", TIPOS_OPERACION), name="ck_operaciones_tipo"),
+        CheckConstraint(_in("moneda", MONEDAS), name="ck_operaciones_moneda"),
+        CheckConstraint(_in("estado", ESTADOS_OPERACION), name="ck_operaciones_estado"),
+        CheckConstraint(_in("origen", ORIGENES_OPERACION), name="ck_operaciones_origen"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    productor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("productores.id"), index=True)
+    grano_id: Mapped[int] = mapped_column(ForeignKey("granos.id"))
+    tipo: Mapped[str] = mapped_column(String(20))
+    toneladas: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    precio: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    moneda: Mapped[str] = mapped_column(String(3))
+    fecha_operacion: Mapped[date] = mapped_column(Date)
+    fecha_entrega_desde: Mapped[date] = mapped_column(Date)
+    fecha_entrega_hasta: Mapped[date] = mapped_column(Date)
+    estado: Mapped[str] = mapped_column(String(12))
+    origen: Mapped[str] = mapped_column(String(12))
+    # Links to the P3 extraction that produced the row; the extractions table arrives in P3.
+    extraccion_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+class EstimacionAgricola(Base):
+    __tablename__ = "estimaciones_agricolas"
+    __table_args__ = (
+        UniqueConstraint(
+            "cultivo",
+            "campania",
+            "provincia_id",
+            "departamento_id",
+            name="uq_estimaciones_cultivo_campania_depto",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    cultivo: Mapped[str] = mapped_column(String(40))
+    campania: Mapped[str] = mapped_column(String(9))
+    provincia: Mapped[str] = mapped_column(String(60))
+    provincia_id: Mapped[str] = mapped_column(String(2))
+    departamento: Mapped[str] = mapped_column(String(80))
+    departamento_id: Mapped[str] = mapped_column(String(5))
+    superficie_sembrada_ha: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    superficie_cosechada_ha: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    produccion_tm: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    rendimiento_kgxha: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+
+
+class LLMCall(Base):
+    __tablename__ = "llm_calls"
+    __table_args__ = (CheckConstraint(_in("feature", LLM_FEATURES), name="ck_llm_calls_feature"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    feature: Mapped[str] = mapped_column(String(12))
+    operation: Mapped[str] = mapped_column(String(30))
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(80))
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    ok: Mapped[bool] = mapped_column(Boolean)
+    error_type: Mapped[str | None] = mapped_column(Text)

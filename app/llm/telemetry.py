@@ -2,7 +2,7 @@
 
 Providers report one `LLMCallRecord` per logical call (after retries) to an
 `LLMCallLogger`. The database-backed logger that writes the `llm_calls` table
-arrives with the schema (phase C2); until then the app uses `NullCallLogger` and
+is `app.repositories.llm_calls.DbCallLogger`; without a database the app uses `NullCallLogger` and
 tests use `InMemoryCallLogger`.
 """
 
@@ -36,7 +36,7 @@ class TokenUsage:
 
 @dataclass(frozen=True, slots=True)
 class LLMCallRecord:
-    """One row of the future `llm_calls` table."""
+    """One row of the `llm_calls` table (plus the feature the logger adds)."""
 
     provider: str
     model: str
@@ -53,7 +53,7 @@ class LLMCallLogger(Protocol):
 
 
 class NullCallLogger:
-    """Discards records. Default until the `llm_calls` table exists."""
+    """Discards records. Used when no database is configured."""
 
     async def record(self, call: LLMCallRecord) -> None:
         return None

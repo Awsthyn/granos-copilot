@@ -1,0 +1,8 @@
+"cultivo","anio","campania","provincia","provincia_id","departamento","departamento_id","superficie_sembrada_ha","superficie_cosechada_ha","produccion_tm","rendimiento_kgxha"
+"soja total","2023","2023/2024","Buenos Aires","06","25 de Mayo","06854","151832","149214","373187","2501"
+"soja total","2023","2023/2024","Buenos Aires","06","General Juan Madariaga","06315","11600","11600","31069","2678"
+"maíz","2023","2023/2024","Córdoba","14","San Javier","14133","4500","4500","40500","9000"
+"maíz","2023","2023/2024","Entre Ríos","30","La Paz","30070","45000","39200","231280","5900"
+"girasol","2023","2023/2024","Chaco","22","General Belgrano","22049","14000","13800","24840","1800"
+"ajo","1969","1969/1970","Buenos Aires","06","25 de Mayo","06854",3,3,10,3333
+"soja 2da","2023","2023/2024","Chaco","22","General Belgrano","22049","500","","",""

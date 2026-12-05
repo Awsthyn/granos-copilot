@@ -1,0 +1,40 @@
+{
+    "meta": {
+        "fuente": "granos.ar",
+        "atribucion": "Uso libre. Si publicás estos datos, por favor atribuí a granos.ar (https://granos.ar).",
+        "version": "1.0",
+        "generado_en": "2026-12-05T14:59:39.411Z"
+    },
+    "data": {
+        "fecha": "2026-12-03",
+        "tipo_cambio_bna_divisas": 1612,
+        "granos": {
+            "soja": {
+                "ars_tn": 575000,
+                "usd_tn": 356.7,
+                "variacion_pct_vs_rueda_anterior": 0
+            },
+            "maiz": {
+                "ars_tn": 288000,
+                "usd_tn": 178.66,
+                "variacion_pct_vs_rueda_anterior": 1.89
+            },
+            "trigo": {
+                "ars_tn": 318600,
+                "usd_tn": 197.64,
+                "variacion_pct_vs_rueda_anterior": 1.73
+            },
+            "sorgo": {
+                "ars_tn": 297670,
+                "usd_tn": 184.66,
+                "variacion_pct_vs_rueda_anterior": 0.19
+            },
+            "girasol": {
+                "ars_tn": 716000,
+                "usd_tn": 444.17,
+                "variacion_pct_vs_rueda_anterior": -0.93
+            }
+        },
+        "fuente_precios": "Consiagro / BCR Rosario"
+    }
+}

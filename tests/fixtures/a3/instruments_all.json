@@ -1,0 +1,68 @@
+{
+ "status": "OK",
+ "instruments": [
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "MAI.ROS/ABR27 168 P"
+   },
+   "cficode": "OPAFXS"
+  },
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "SOJ.ROS/MAY27 388 C"
+   },
+   "cficode": "OCAFXS"
+  },
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "TRI.ROS/ENE27"
+   },
+   "cficode": "FXXXSX"
+  },
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "MAI.ROS/DIC26"
+   },
+   "cficode": "FXXXSX"
+  },
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "SOJ.ROS/MAY27"
+   },
+   "cficode": "FXXXSX"
+  },
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "SOJ.ROS/DISPO"
+   },
+   "cficode": "FXXXSX"
+  },
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "I.RFX20_TEST"
+   },
+   "cficode": "MRIXXX"
+  },
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "GD30C/24hs"
+   },
+   "cficode": "DBXXXX"
+  },
+  {
+   "instrumentId": {
+    "marketId": "ROFX",
+    "symbol": "BPOC7/24hs"
+   },
+   "cficode": "DBXXXX"
+  }
+ ]
+}

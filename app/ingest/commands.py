@@ -1,0 +1,179 @@
+"""Ingestion commands: each loads one source idempotently (upsert) and reports counts."""
+
+import asyncio
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import httpx2
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import Settings
+from app.core.domain_config import RangosConfig
+from app.ingest import a3
+from app.ingest.demo import DEFAULT_SEED, generate
+from app.ingest.estimaciones import iter_estimaciones
+from app.ingest.precios import (
+    PrecioRow,
+    merge_rows,
+    parse_granosar_historico,
+    parse_granosar_pizarra_usd,
+    read_precios_csv,
+    write_precios_csv,
+)
+from app.repositories import ingest as repo
+from app.repositories.data_quality import CheckResult, run_checks
+
+GRANOSAR_BASE_URL = "https://granosar.lfcaucino.workers.dev/api/v1"
+HTTP_TIMEOUT_SECONDS = 30.0
+
+
+def _counts(result: repo.UpsertResult) -> str:
+    return f"{result.inserted} nuevas, {result.updated} actualizadas"
+
+
+async def load_estimaciones(sessions: async_sessionmaker[AsyncSession], path: Path) -> str:
+    rows = await asyncio.to_thread(lambda: list(iter_estimaciones(path)))
+    async with sessions.begin() as session:
+        result = await repo.upsert_estimaciones(session, rows)
+    return f"estimaciones: {len(rows)} filas leídas, {_counts(result)}"
+
+
+async def load_precios(sessions: async_sessionmaker[AsyncSession], path: Path) -> str:
+    rows = await asyncio.to_thread(read_precios_csv, path)
+    async with sessions.begin() as session:
+        result = await repo.upsert_precios(session, rows)
+    return f"precios: {len(rows)} filas leídas, {_counts(result)}"
+
+
+async def load_demo(sessions: async_sessionmaker[AsyncSession], seed: int = DEFAULT_SEED) -> str:
+    dataset = generate(seed)
+    async with sessions.begin() as session:
+        productores = await repo.upsert_productores(session, dataset.productores)
+        operaciones = await repo.upsert_operaciones(session, dataset.operaciones)
+    return (
+        f"demo (semilla {seed}, DATOS FICTICIOS): "
+        f"{len(dataset.productores)} productores ({productores.inserted} nuevos, "
+        f"{productores.updated} actualizados), {len(dataset.operaciones)} operaciones "
+        f"({operaciones.inserted} nuevas, {operaciones.updated} actualizadas)"
+    )
+
+
+def _merge_into_csv(path: Path, new_rows: Sequence[PrecioRow]) -> list[PrecioRow]:
+    existing = read_precios_csv(path) if path.exists() else []
+    merged = merge_rows(existing, new_rows)
+    write_precios_csv(path, merged)
+    return merged
+
+
+async def download_pizarra(path: Path, dias: int) -> str:
+    """Fetch the granos.ar pizarra history and merge it into the price CSV (no DB writes)."""
+    async with httpx2.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS) as http:
+        response = await http.get(f"{GRANOSAR_BASE_URL}/pizarra/historico", params={"dias": dias})
+        response.raise_for_status()
+        new_rows = parse_granosar_historico(response.json())
+    merged = await asyncio.to_thread(_merge_into_csv, path, new_rows)
+    return (
+        f"pizarra granos.ar: {len(new_rows)} precios descargados; {path} tiene {len(merged)} "
+        "filas. Cargalos con `python -m app.ingest precios`."
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class FuturesCapture:
+    rows: list[PrecioRow]
+    result: repo.UpsertResult
+    dispo_vs_pizarra: list[str]
+
+
+def _dispo_comparison(
+    rows: Sequence[PrecioRow], pizarra_fecha: date, pizarra_usd: dict[str, Decimal]
+) -> list[str]:
+    """Sanity print: DISPO settlement vs granos.ar pizarra USD. Informative, not a pass/fail."""
+    lines: list[str] = []
+    for row in rows:
+        reference = pizarra_usd.get(row.grano)
+        if row.posicion != "DISPO" or reference is None:
+            continue
+        diff = (row.precio - reference) / reference * 100
+        lines.append(
+            f"{row.grano}: DISPO {row.fecha} {row.precio} USD/t vs pizarra {pizarra_fecha} "
+            f"{reference} USD/t ({diff:+.1f}%)"
+        )
+    return lines
+
+
+async def capture_futures(
+    sessions: async_sessionmaker[AsyncSession], settings: Settings
+) -> FuturesCapture:
+    async with httpx2.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS) as http:
+        client = a3.A3Client(settings, http)
+        ajustes = await client.settlements(await client.list_futures())
+        pizarra = await http.get(f"{GRANOSAR_BASE_URL}/pizarra")
+        pizarra.raise_for_status()
+        pizarra_fecha, pizarra_usd = parse_granosar_pizarra_usd(pizarra.json())
+    rows = [
+        PrecioRow(
+            fecha=ajuste.fecha,
+            grano=ajuste.grano,  # pyright: ignore[reportArgumentType]
+            tipo="futuro",
+            plaza=a3.PLAZA,
+            posicion=ajuste.posicion,
+            precio=ajuste.precio,
+            moneda="USD",
+            fuente=a3.FUENTE,
+            es_ilustrativo=False,
+        )
+        for ajuste in ajustes
+    ]
+    async with sessions.begin() as session:
+        result = await repo.upsert_precios(session, rows)
+    return FuturesCapture(rows, result, _dispo_comparison(rows, pizarra_fecha, pizarra_usd))
+
+
+async def run_quality_checks(
+    sessions: async_sessionmaker[AsyncSession], rangos: RangosConfig
+) -> list[CheckResult]:
+    async with sessions() as session:
+        return await run_checks(session, rangos.ranges)
+
+
+def format_checks(results: Sequence[CheckResult]) -> str:
+    """Plain-text table: check, status, affected rows, one example."""
+    headers = ("chequeo", "estado", "filas", "ejemplo")
+    table = [
+        (r.name, "OK" if r.ok else "FALLA", str(r.affected), r.example or "-") for r in results
+    ]
+    widths = [max(len(h), *(len(row[i]) for row in table)) for i, h in enumerate(headers[:3])]
+    lines = [
+        "  ".join(h.ljust(w) for h, w in zip(headers[:3], widths, strict=True)) + "  " + headers[3]
+    ]
+    lines.append("  ".join("-" * w for w in widths) + "  " + "-" * 7)
+    for row in table:
+        cells = "  ".join(c.ljust(w) for c, w in zip(row[:3], widths, strict=True))
+        lines.append(f"{cells}  {row[3]}")
+    failed = sum(1 for r in results if not r.ok)
+    lines.append("")
+    lines.append(
+        "Todos los chequeos OK."
+        if failed == 0
+        else f"{failed} chequeo(s) con problemas. Revisá los ejemplos."
+    )
+    return "\n".join(lines)
+
+
+def format_futures(capture: FuturesCapture) -> str:
+    lines = [
+        f"futuros A3: {len(capture.rows)} ajustes ({capture.result.inserted} nuevos, "
+        f"{capture.result.updated} actualizados)"
+    ]
+    lines += [
+        f"  {r.grano:<7} {r.posicion:<6} {r.fecha}  {r.precio:>8} USD/t"
+        for r in sorted(capture.rows, key=lambda r: (r.grano, r.posicion or ""))
+    ]
+    if capture.dispo_vs_pizarra:
+        lines.append("Control DISPO vs pizarra (informativo):")
+        lines += [f"  {line}" for line in capture.dispo_vs_pizarra]
+    return "\n".join(lines)

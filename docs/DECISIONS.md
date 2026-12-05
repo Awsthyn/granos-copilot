@@ -76,3 +76,83 @@ Decisiones de arquitectura cortas. Una entrada por decisión; si una decisión c
 **Trade-off:** Ganamos seguridad y un dataset de evaluación que crece con el uso. Resignamos parte del ahorro de tiempo: siempre hay un paso humano, y su costo depende de que la UI de revisión sea rápida.
 
 **Cuándo revisarla:** cuando las correcciones acumuladas muestren, para un formato o contraparte puntual, exactitud sostenida en todos los campos críticos durante un período acordado con operaciones; ahí evaluar aprobación automática solo para ese caso, con auditoría por muestreo.
+
+---
+
+## ADR-004: precios pizarra desde la API pública de granos.ar, guardados en ARS
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-05
+
+**Contexto:** P1 y P2 necesitan la pizarra de la Cámara Arbitral de Rosario por rueda y un histórico para calcular variaciones. No hay una API oficial gratuita de la Cámara. granos.ar publica una API pública, sin clave (`/api/v1/pizarra` y `/api/v1/pizarra/historico?dias<=365`), que declara como fuente "Consiagro / CAC Rosario" y pide atribución. La mantiene una persona, no una institución.
+
+**Opciones:**
+1. Scraping de sitios de bolsas o cámaras.
+2. API de granos.ar, con un CSV versionado como respaldo manual.
+3. Datos ilustrativos.
+
+**Decisión:** Opción 2. `python -m app.ingest pizarra` descarga el histórico y lo mezcla en `data/precios.csv`; `python -m app.ingest precios` lo carga con upsert. Cada fila lleva `fuente = "granos.ar (Consiagro / CAC Rosario)"` y `es_ilustrativo = false`. La pizarra se guarda **solo en ARS/t**: la pizarra oficial se publica en pesos, el histórico de granos.ar viene solo en ARS, y la clave única (fecha, grano, tipo, plaza, posición) admite una moneda por serie. El USD de granos.ar se usa solo como control informativo frente al DISPO de A3.
+
+**Trade-off:** Ganamos datos reales, gratis y con histórico, y un archivo revisable en git. Resignamos garantía de continuidad: si granos.ar cambia o cae, la carga manual del CSV es el respaldo. Los valores se cargan tal como se publican, incluso los erróneos. El chequeo de calidad los marca; no los corregimos a mano.
+
+**Cuándo revisarla:** si granos.ar deja de publicar, cambia sus condiciones de uso, o aparece una fuente institucional con API.
+
+---
+
+## ADR-005: futuros desde la API de A3 Mercados (entorno reMarkets), con captura diaria
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-05
+
+**Contexto:** P2 calcula escenarios de cobertura con futuros de Rosario en USD. La API REST de A3 Mercados (entorno de prueba reMarkets, con cuenta gratuita) expone el precio de ajuste (`SE`) de cada posición, pero solo el vigente: no hay histórico de ajustes (`getTrades` devuelve operaciones, no ajustes). El 2026-12-05 se verificó que los ajustes de reMarkets para la rueda 2026-12-04 coinciden con los oficiales de A3.
+
+**Opciones:**
+1. Futuros ilustrativos.
+2. API de A3 vía reMarkets, capturando el ajuste una vez por rueda.
+3. Proveedor pago de datos de mercado.
+
+**Decisión:** Opción 2. `python -m app.ingest futuros-a3` lista los futuros de Rosario (`SOJ|MAI|TRI.ROS/<MESAA>` y `DISPO`; deja afuera opciones y pases), toma el `SE` de cada uno y hace upsert con `tipo = futuro`, `posicion` (p. ej. `MAY27`), `moneda = USD`, `es_ilustrativo = false` y `fuente = "A3 Mercados (vía API reMarkets)"`. Si una posición no tiene ajuste publicado, se omite: no se inventa. Al final imprime un control informativo entre el DISPO y la pizarra en USD de granos.ar, sin umbral de aprobación.
+
+**Trade-off:** Ganamos ajustes reales sin costo. Resignamos histórico: la serie empieza el día de la primera captura y depende de correr el comando todos los días hábiles después del cierre (si no se corre, el chequeo de huecos lo marca). reMarkets es un entorno de prueba y A3 no publica condiciones de redistribución, así que hay que volver a verificar contra los ajustes oficiales si aparece una diferencia.
+
+**Cuándo revisarla:** si reMarkets deja de reflejar los ajustes oficiales, si A3 publica un histórico de ajustes, o si se necesita girasol (no hay futuro de girasol en Rosario).
+
+---
+
+## ADR-006: calidad de datos = validación al cargar + auditoría sobre lo guardado
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-05
+
+**Contexto:** Precios y operaciones llegan por varios caminos: cargas desde CSV y API, la extracción aprobada de P3 y correcciones manuales. Hay reglas de valor (precio > 0 y en rango plausible, toneladas > 0, ventana de entrega ordenada, venta a precio fijo con precio, sin duplicados, series sin huecos) que conviene detectar y reportar con un ejemplo, no solo rechazar en silencio.
+
+**Opciones:**
+1. Todas las reglas como `CHECK` constraints en Postgres.
+2. Validación con Pydantic al cargar más un comando de auditoría (`python -m app.ingest check`) que corre consultas sobre lo guardado.
+3. Solo validación al cargar.
+
+**Decisión:** Opción 2. La base garantiza identidad (claves únicas; la de precios con `NULLS NOT DISTINCT` para que la pizarra, sin posición, no se duplique), integridad referencial y vocabularios cerrados (`tipo`, `moneda`, `estado`, `origen`, `feature`). Las reglas de valor se validan al cargar y se auditan con `check`, que imprime cada chequeo con filas afectadas y un ejemplo, y sale con código 1 si alguno falla. Los rangos plausibles viven en `config/rangos_precios.yaml` como criterio operativo documentado, no como valor oficial. Los días hábiles se aproximan como lunes a viernes, porque todavía no hay un calendario de feriados con fuente: un feriado cuenta como día sin dato y el chequeo tiende a reportar de más.
+
+**Trade-off:** Ganamos un reporte accionable y un único lugar donde ver todos los problemas, incluidos los de la fuente (el chequeo marcó un precio de maíz de 257,3 ARS/t publicado por la fuente el 2025-11-18). Resignamos la garantía dura: un `INSERT` manual puede guardar una fila mala hasta la próxima corrida de `check`.
+
+**Cuándo revisarla:** cuando las reglas estén estabilizadas y P3 escriba operaciones en producción. Ahí, promover los invariantes duros (toneladas > 0, precio > 0, ventana ordenada, precio fijo con precio) a `CHECK` constraints y dejar `check` para lo que no es un invariante (rangos, huecos, duplicados lógicos).
+
+---
+
+## ADR-007: CUIT ficticios con prefijo 99
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-05
+
+**Contexto:** Los productores demo necesitan un CUIT con formato válido (`PP-NNNNNNNN-D`, con dígito verificador módulo 11) que no corresponda a nadie. No encontramos un prefijo reservado oficialmente para pruebas.
+
+**Opciones:**
+1. Números al azar con prefijos reales (20, 23, 24, 27, 30, 33, 34): pueden coincidir con personas o empresas reales.
+2. Formato inválido a propósito: rompe la validación que P3 necesita.
+3. Un prefijo que no figura entre los asignados a personas humanas (20, 23, 24, 27) ni a personas jurídicas (30, 33, 34).
+
+**Decisión:** Opción 3, con prefijo `99` y dígito verificador correcto (`app/ingest/cuit.py`). Es un **supuesto del escenario**: no hay una norma que reserve el 99. Además, toda razón social demo lleva "Demo" (p. ej. "La Calandria Demo S.A.").
+
+**Trade-off:** Ganamos datos que pasan la validación real de formato sin apuntar a nadie. Resignamos certeza formal: si ARCA llegara a asignar el prefijo 99, habría que cambiarlo.
+
+**Cuándo revisarla:** si aparece un prefijo reservado documentado oficialmente, o si ARCA empieza a usar el 99.
