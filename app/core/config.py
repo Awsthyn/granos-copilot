@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     # (non-pooled) is used by migrations. Used from phase C2 on.
     database_url: SecretStr | None = None
     database_url_direct: SecretStr | None = None
+    # P2 agent tools run with a read-only login role (member of granos_readonly, see README).
+    # Unset: tools use DATABASE_URL, still inside READ ONLY transactions with a timeout.
+    database_url_readonly: SecretStr | None = None
+
+    # P2 agent: questions per client IP per window (fixed window, counted in Postgres).
+    agent_rate_limit_requests: int = Field(default=20, gt=0)
+    agent_rate_limit_window_seconds: int = Field(default=3600, gt=0)
 
     # HTTP
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list[str])

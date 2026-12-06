@@ -24,7 +24,7 @@ DEFAULT_TEST_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:54
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or DEFAULT_TEST_DATABASE_URL
 DATA_TABLES = (
     "precios, operaciones, productores, estimaciones_agricolas, llm_calls, briefs, "
-    "documentos, chunks"
+    "documentos, chunks, agent_runs, agent_steps, agent_rate_limits"
 )
 
 

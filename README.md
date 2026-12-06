@@ -13,7 +13,7 @@ Copiloto con IA para la mesa comercial de una corredora de granos ficticia de Ar
 - Discovery de cada pedido: [`docs/discovery/`](docs/discovery/)
 - Decisiones de arquitectura: [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
-**Estado:** fase C4, RAG sobre normas (P2). `POST /normas/ask` busca en las normas cargadas (búsqueda semántica con pgvector, filtro opcional por grano), responde por streaming (SSE) solo con los pasajes recuperados y borra toda cita que no apunte a uno de ellos; si no hay pasajes relevantes, dice que no encontró. Los valores de mermas no salen del RAG sino de `config/` (ADR-010). La fase C3 dejó el informe diario (`GET /brief/daily`, P1) con verificación de números y el workflow de n8n que lo manda por Telegram: ver [`n8n/README.md`](n8n/README.md).
+**Estado:** fase C5, agente comercial (P2, ciclo 2). `POST /agent` responde preguntas de la mesa con seis herramientas determinísticas (precios, posición de un productor, merma por humedad, escenario de cobertura, normas y estimaciones de campaña). El modelo elige la herramienta y los argumentos; las cuentas y las consultas las hace código testeado, con un usuario de base de solo lectura (ADR-002, ADR-011). Antes de mostrar la respuesta se verifica que cada número esté en el resultado de alguna herramienta: si no, un reintento y después se quita. No da recomendaciones de compra o venta. La fase C4 dejó el RAG sobre normas (`POST /normas/ask`, ADR-010) y la C3 el informe diario por Telegram (`GET /brief/daily`, ver [`n8n/README.md`](n8n/README.md)).
 
 ## Cómo correrlo
 
@@ -37,6 +37,21 @@ cp .env.example .env.local
 npm install
 npm run dev
 ```
+
+### Usuario de solo lectura (herramientas del agente)
+
+Las herramientas del agente (`POST /agent`) leen la base con un usuario que solo puede hacer `SELECT` sobre las tablas y vistas que necesitan. La migración 0004 crea el rol de grupo `granos_readonly` (sin login) con esos permisos; el usuario con contraseña se crea a mano, una vez por base, porque una contraseña no va en una migración:
+
+```sql
+-- en la consola SQL de Neon (o con psql y DATABASE_URL_DIRECT), después de `alembic upgrade head`
+CREATE ROLE granos_agent LOGIN PASSWORD '<contraseña larga y aleatoria>' IN ROLE granos_readonly;
+ALTER ROLE granos_agent SET default_transaction_read_only = on;
+ALTER ROLE granos_agent SET statement_timeout = '3s';
+```
+
+Después, en `.env` (y en Render), `DATABASE_URL_READONLY` es la URL **pooled** de Neon con ese usuario: la misma que `DATABASE_URL`, cambiando usuario y contraseña. Para la contraseña: `uv run python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+
+Sin `DATABASE_URL_READONLY` (desarrollo), las herramientas usan `DATABASE_URL`, pero igual corren en transacciones `READ ONLY` con `statement_timeout` de 3 s. En Render, levantar uvicorn con `--proxy-headers` para que el límite de preguntas por IP vea la IP del cliente y no la del proxy.
 
 ## Datos y cargas
 
@@ -67,4 +82,4 @@ Precios pizarra: datos de [granos.ar](https://granos.ar). Los precios publicados
 
 ## English summary
 
-Portfolio prototype (Forward Deployed Engineer style): an AI copilot for the trading desk of a **fictional** Argentine grain brokerage. It tackles three business requests with three approaches: an n8n-orchestrated daily market report (LLM logic in the API), a tool-calling + RAG assistant that never does math or free-form SQL itself, and structured extraction of sales confirmations with mandatory human review. Stack: Python/FastAPI, Postgres + pgvector (Neon), Gemini or Anthropic, Next.js, n8n — all on free tiers. Status: phase C4 — RAG over public regulations (`POST /normas/ask`, SSE): pgvector search with a grain filter and a calibrated relevance floor, answers grounded only in retrieved passages, and a citation check that strips any citation not pointing at a retrieved passage; table text is flagged and shrink values come from `config/`, not from RAG (ADR-010). Phase C3 delivered the daily market brief (`GET /brief/daily`, bearer-token protected): a deterministic price snapshot, an LLM-written comment checked by a guardrail that rejects any number not in the data (one retry, then a template fallback), stored once per day, delivered by an n8n workflow via Telegram. Phase C2 delivered the data model, idempotent loaders and data-quality checks.
+Portfolio prototype (Forward Deployed Engineer style): an AI copilot for the trading desk of a **fictional** Argentine grain brokerage. It tackles three business requests with three approaches: an n8n-orchestrated daily market report (LLM logic in the API), a tool-calling + RAG assistant that never does math or free-form SQL itself, and structured extraction of sales confirmations with mandatory human review. Stack: Python/FastAPI, Postgres + pgvector (Neon), Gemini or Anthropic, Next.js, n8n — all on free tiers. Status: phase C5 — tool-calling commercial assistant (`POST /agent`, SSE): six deterministic tools (prices, producer position with never-guess name resolution, moisture shrink from the official tables, illustrative futures hedge, regulations search, MAGyP crop stats) run under a read-only DB role with a 3 s statement timeout; every number in the final answer must appear in a tool result (one retry, then removed), advice phrasing is refused, runs and steps are logged, identical questions are cached for 10 minutes and requests are rate-limited per IP in Postgres. Phase C4 delivered RAG over public regulations (`POST /normas/ask`, SSE): pgvector search with a grain filter and a calibrated relevance floor, answers grounded only in retrieved passages, and a citation check that strips any citation not pointing at a retrieved passage; table text is flagged and shrink values come from `config/`, not from RAG (ADR-010). Phase C3 delivered the daily market brief (`GET /brief/daily`, bearer-token protected): a deterministic price snapshot, an LLM-written comment checked by a guardrail that rejects any number not in the data (one retry, then a template fallback), stored once per day, delivered by an n8n workflow via Telegram. Phase C2 delivered the data model, idempotent loaders and data-quality checks.

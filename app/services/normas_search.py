@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import GRANOS
+from app.db.session import read_only_session
 from app.llm.base import Embedder, EmbedTask
 from app.repositories import normas as repo
 
@@ -66,7 +67,7 @@ async def search_normas(
     if not 1 <= k <= MAX_K:
         raise ValueError(f"k must be between 1 and {MAX_K}")
     [vector] = await embedder.embed([query], EmbedTask.QUERY)
-    async with sessions.begin() as session:
+    async with read_only_session(sessions) as session:
         hits = await repo.nearest_chunks(session, vector, k, grano=grano)
     pasajes = [
         Pasaje(

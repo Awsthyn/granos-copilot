@@ -239,3 +239,43 @@ La muestra es chica: es un punto de partida, no una medición.
 - si las evals muestran preguntas legítimas sin respuesta porque el dato estaba en un chunk marcado como tabla;
 - si sumamos un extractor de layout que preserve filas y columnas dentro del límite de 512 MB de Render;
 - para el umbral, cuando haya un set de evals de RAG más grande que estas 16 preguntas.
+
+---
+
+## ADR-011: el agente de P2 verifica cada número contra los resultados de sus herramientas, y las herramientas leen con un usuario de solo lectura
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-06
+
+**Contexto:** El ADR-002 decidió que el LLM no hace cuentas ni SQL libre. Faltaba definir tres cosas:
+- cómo se controla que la respuesta final no traiga números que ninguna herramienta devolvió;
+- qué hace el agente cuando el nombre de un productor coincide con varios;
+- qué permisos tiene la base cuando la consulta la dispara un modelo.
+
+**Opciones:**
+1. Confiar en el prompt ("todo número sale de una herramienta").
+2. Verificar la respuesta final contra los resultados de las herramientas de esa misma corrida.
+3. Generar la respuesta con una plantilla, sin texto libre del LLM.
+
+**Decisión:** Opción 2, con estas reglas:
+- **Números:** cada número y fecha de la respuesta tiene que aparecer en algún resultado de herramienta de la corrida, con la misma regla de redondeo que el informe diario (C3). También valen los números que escribió el usuario en su pregunta: repetirlos no es inventar.
+- **Reintento y remoción:** si algún número no está respaldado, el modelo tiene un reintento con la lista de lo que falló. Si vuelve a fallar, cada cifra sin respaldo se reemplaza por `[cifra quitada]` y se agrega una nota.
+- **Recomendaciones:** una lista fija de frases de consejo ("te recomiendo", "te conviene", "vendé hoy", "el precio va a subir"...) cuenta como falla. Si persiste después del reintento, la respuesta se reemplaza por un texto fijo que ofrece datos o un escenario.
+- **Productor ambiguo:** `get_position` elige solo con nombre exacto y único, o con un único nombre que contenga el texto buscado. Las coincidencias aproximadas (trigramas) se devuelven siempre como candidatos, aunque sea uno solo, porque un error de tipeo podría apuntar a otro productor.
+- **Base de datos:**
+  - las herramientas leen con un usuario miembro de `granos_readonly`, que solo tiene `SELECT` sobre las tablas y vistas que usan;
+  - además, cada consulta corre en una transacción `READ ONLY` con `statement_timeout` de 3 s, también en desarrollo sin ese usuario;
+  - las consultas son parametrizadas y ninguna se arma con texto del modelo.
+- **Límites:** el loop corta a las 6 rondas de herramientas. Hay un límite de preguntas por IP (contador en Postgres, IP hasheada) y una caché de 10 minutos por pregunta normalizada, versión de prompt y modelo.
+
+**Trade-off:**
+- **Ganamos:** ningún número sin origen llega al usuario, y la base no se puede escribir aunque el modelo lo intente.
+- **Resignamos:**
+  - **Falsos positivos de números:** una respuesta correcta con un número derivado que no está tal cual en un resultado (por ejemplo, una resta hecha "de cabeza") pierde ese número. Es la dirección segura: si hace falta ese número, corresponde una herramienta.
+  - **Recomendaciones:** la lista de frases no cubre todas las formas de recomendar; el prompt y las evals completan el control.
+  - **Caché sin usuario:** la clave no incluye al usuario porque todavía no hay autenticación. Cuando la haya, tiene que incluirlo, porque cada usuario ve posiciones distintas.
+
+**Cuándo revisarla:**
+- si las evals muestran muchas cifras quitadas en respuestas correctas (señal de una herramienta faltante);
+- cuando haya autenticación (el filtro por usuario va en el repositorio y entra en la clave de caché);
+- si la lista de frases deja pasar recomendaciones en el set adversarial.

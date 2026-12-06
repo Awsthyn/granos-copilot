@@ -1,8 +1,11 @@
 """Async engine and session factories, with Neon-friendly URL handling."""
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -56,3 +59,26 @@ def create_engine(raw_url: str) -> AsyncEngine:
 
 def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
+
+
+# Ceiling for any query an agent tool runs. SET LOCAL works through Neon's PgBouncer
+# (transaction mode), where connection-level settings would not stick.
+TOOL_STATEMENT_TIMEOUT = "3s"
+
+
+@asynccontextmanager
+async def read_only_session(
+    sessions: async_sessionmaker[AsyncSession], statement_timeout: str = TOOL_STATEMENT_TIMEOUT
+) -> AsyncGenerator[AsyncSession]:
+    """A transaction that cannot write and whose statements are cut after the timeout.
+
+    This holds even when `sessions` points at a role that could write (development without
+    DATABASE_URL_READONLY); in production the role itself has SELECT-only grants as well.
+    """
+    async with sessions.begin() as session:
+        await session.execute(text("SET TRANSACTION READ ONLY"))
+        await session.execute(
+            text("SELECT set_config('statement_timeout', :timeout, true)"),
+            {"timeout": statement_timeout},
+        )
+        yield session

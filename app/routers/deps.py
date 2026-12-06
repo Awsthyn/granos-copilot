@@ -1,5 +1,6 @@
 """Shared FastAPI dependencies: settings, DB sessions, LLM factory, clock and auth."""
 
+import hashlib
 import secrets
 from datetime import date, datetime
 from typing import Annotated
@@ -10,9 +11,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.core.domain_config import DomainConfig
 from app.llm.base import LLMProvider
 from app.llm.errors import LLMConfigError
 from app.llm.factory import build_llm_provider
+from app.repositories.agent_runs import hit_rate_limit
 from app.repositories.llm_calls import DbCallLogger
 from app.services.daily_brief import LLMFactory
 
@@ -32,6 +35,21 @@ def get_sessions(request: Request) -> async_sessionmaker[AsyncSession]:
     if sessions is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "DATABASE_URL is not configured")
     return sessions
+
+
+def get_readonly_sessions(
+    request: Request,
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+) -> async_sessionmaker[AsyncSession]:
+    """Sessions for agent tools: the read-only role if configured, else the main pool (tools
+    still run in READ ONLY transactions, see app/db/session.py)."""
+    readonly: async_sessionmaker[AsyncSession] | None = request.app.state.readonly_sessions
+    return readonly if readonly is not None else sessions
+
+
+def get_domain_config_dep(request: Request) -> DomainConfig:
+    domain: DomainConfig = request.app.state.domain_config
+    return domain
 
 
 def get_today() -> date:
@@ -62,6 +80,37 @@ def get_rag_llm(
         return build_llm_provider(settings, DbCallLogger(sessions, feature="rag"))
     except LLMConfigError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
+
+
+def get_agent_llm(
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+) -> LLMProvider:
+    """Chat, tool calling and embeddings for /agent. Building it makes no call."""
+    try:
+        return build_llm_provider(settings, DbCallLogger(sessions, feature="agent"))
+    except LLMConfigError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
+
+
+async def enforce_agent_rate_limit(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+) -> None:
+    """429 past AGENT_RATE_LIMIT_REQUESTS per client IP per window. The IP is hashed before it
+    is stored. Behind Render's proxy, run uvicorn with --proxy-headers so this sees the client."""
+    host = request.client.host if request.client else "unknown"
+    client_key = hashlib.sha256(host.encode()).hexdigest()
+    window = settings.agent_rate_limit_window_seconds
+    async with sessions.begin() as session:
+        hits = await hit_rate_limit(session, client_key, window)
+    if hits > settings.agent_rate_limit_requests:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "demasiadas preguntas; probá más tarde",
+            headers={"Retry-After": str(window)},
+        )
 
 
 def require_brief_token(

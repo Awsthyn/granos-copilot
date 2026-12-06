@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.config import Settings, get_settings
 from app.core.domain_config import DomainConfig, get_domain_config
 from app.db.session import create_engine, session_factory
-from app.routers import brief, health, normas
+from app.routers import agent, brief, health, normas
 
 DESCRIPTION = """
 AI copilot for the trading desk of a **fictional** Argentine grain brokerage.
@@ -43,12 +43,17 @@ def create_app(
     engine: AsyncEngine | None = None
     if settings.database_url and settings.database_url.get_secret_value():
         engine = create_engine(settings.database_url.get_secret_value())
+    # Read-only role for the agent's tools (P2). Without it, tools share the main pool.
+    readonly_engine: AsyncEngine | None = None
+    if settings.database_url_readonly and settings.database_url_readonly.get_secret_value():
+        readonly_engine = create_engine(settings.database_url_readonly.get_secret_value())
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         yield
-        if engine is not None:
-            await engine.dispose()
+        for disposable in (engine, readonly_engine):
+            if disposable is not None:
+                await disposable.dispose()
 
     app = FastAPI(
         lifespan=lifespan,
@@ -68,9 +73,13 @@ def create_app(
     app.state.settings = settings
     app.state.domain_config = domain_config
     app.state.sessions = session_factory(engine) if engine is not None else None
+    app.state.readonly_sessions = (
+        session_factory(readonly_engine) if readonly_engine is not None else None
+    )
     app.include_router(health.router)
     app.include_router(brief.router)
     app.include_router(normas.router)
+    app.include_router(agent.router)
     return app
 
 

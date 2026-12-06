@@ -12,6 +12,7 @@ identity, references and closed vocabularies.
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -24,6 +25,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    PrimaryKeyConstraint,
     String,
     Text,
     UniqueConstraint,
@@ -237,3 +239,60 @@ class Chunk(Base):
     texto: Mapped[str] = mapped_column(Text)
     es_tabla: Mapped[bool] = mapped_column(Boolean, server_default=false())
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+
+
+AGENT_RUN_ESTADOS = ("en_curso", "ok", "max_pasos", "no_verificada", "error")
+
+
+class AgentRun(Base):
+    """One question to the P2 agent: what it answered, how, and what was removed."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        CheckConstraint(_in("estado", AGENT_RUN_ESTADOS), name="ck_agent_runs_estado"),
+        Index("ix_agent_runs_cache", "cache_key", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pregunta: Mapped[str] = mapped_column(Text)
+    cache_key: Mapped[str] = mapped_column(String(64))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(80))
+    estado: Mapped[str] = mapped_column(String(20))
+    pasos: Mapped[int] = mapped_column(Integer, server_default="0")
+    respuesta: Mapped[str | None] = mapped_column(Text)
+    fuentes: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    cifras_quitadas: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    reintentos: Mapped[int] = mapped_column(Integer, server_default="0")
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    error_type: Mapped[str | None] = mapped_column(Text)
+
+
+class AgentStep(Base):
+    """One tool execution inside a run."""
+
+    __tablename__ = "agent_steps"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("agent_runs.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    paso: Mapped[int] = mapped_column(Integer)
+    tool: Mapped[str] = mapped_column(String(40))
+    argumentos: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    resumen: Mapped[str] = mapped_column(Text)
+    ok: Mapped[bool] = mapped_column(Boolean)
+    latency_ms: Mapped[int] = mapped_column(Integer)
+
+
+class AgentRateLimit(Base):
+    __tablename__ = "agent_rate_limits"
+    __table_args__ = (
+        PrimaryKeyConstraint("client_key", "window_start", name="pk_agent_rate_limits"),
+    )
+
+    client_key: Mapped[str] = mapped_column(String(64))
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    hits: Mapped[int] = mapped_column(Integer)
