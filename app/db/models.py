@@ -267,6 +267,10 @@ class AgentRun(Base):
     fuentes: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     cifras_quitadas: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     reintentos: Mapped[int] = mapped_column(Integer, server_default="0")
+    # Drafts the answer check rejected: [{"etapa", "texto", "motivos"}]. Never shown to users.
+    borradores_descartados: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     error_type: Mapped[str | None] = mapped_column(Text)
 

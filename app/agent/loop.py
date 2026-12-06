@@ -85,6 +85,21 @@ class AgentResult:
     estado: Estado
     cifras_quitadas: list[str]
     reintentos: int
+    # Model drafts not shown as written, with why: kept for evals and prompt tuning.
+    borradores_descartados: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+
+
+@dataclass(frozen=True, slots=True)
+class _Checked:
+    texto: str
+    quitadas: list[str]
+    reintentos: int
+    advice_replaced: bool
+    descartados: list[dict[str, Any]]
+
+
+def _draft(etapa: str, texto: str, motivos: list[str]) -> dict[str, Any]:
+    return {"etapa": etapa, "texto": texto, "motivos": motivos}
 
 
 @dataclass
@@ -206,12 +221,14 @@ async def run_agent(
         response = await llm.generate_with_tools(messages, system, specs)
         final = response.text  # tool calls requested now are not run
 
-    texto, quitadas, reintentos, advice_replaced = await _checked_answer(
+    checked = await _checked_answer(
         final, llm=llm, messages=messages, system=system, specs=specs, evidence=evidence
     )
+    texto, quitadas = checked.texto, checked.quitadas
     if hit_max:
         texto = f"{MAX_STEPS_NOTE}\n\n{texto}"
-    if SIMULATE_HEDGE.name in evidence.tools_used and LEYENDA not in texto and not advice_replaced:
+    hedge_used = SIMULATE_HEDGE.name in evidence.tools_used
+    if hedge_used and LEYENDA not in texto and not checked.advice_replaced:
         texto = f"{texto}\n\n{LEYENDA}"
     estado: Estado = "max_pasos" if hit_max else "no_verificada" if quitadas else "ok"
     yield AgentResult(
@@ -220,7 +237,8 @@ async def run_agent(
         pasos=pasos,
         estado=estado,
         cifras_quitadas=quitadas,
-        reintentos=reintentos,
+        reintentos=checked.reintentos,
+        borradores_descartados=checked.descartados,
     )
 
 
@@ -232,13 +250,15 @@ async def _checked_answer(
     system: str,
     specs: Sequence[Any],
     evidence: _Evidence,
-) -> tuple[str, list[str], int, bool]:
-    """(text, removed numbers, retries, replaced for advice)."""
+) -> _Checked:
     candidate = candidate.strip() or EMPTY_ANSWER
     check = check_answer(candidate, evidence.values, evidence.dates)
     reintentos = 0
+    descartados: list[dict[str, Any]] = []
+    etapa = "primer intento"
     if not check.ok:
         reintentos = 1
+        descartados.append(_draft(etapa, candidate, check.issues()))
         retry_messages = [
             *messages,
             AssistantMessage(content=candidate),
@@ -246,15 +266,22 @@ async def _checked_answer(
         ]
         retry = await llm.generate_with_tools(retry_messages, system, specs)
         if retry.text.strip() and not retry.tool_calls:
-            candidate = retry.text.strip()
+            candidate, etapa = retry.text.strip(), "reintento"
             check = check_answer(candidate, evidence.values, evidence.dates)
+        else:
+            motivo = "el reintento pidió herramientas" if retry.tool_calls else "reintento vacío"
+            descartados.append(_draft("reintento", retry.text, [motivo]))
     if check.advice:
-        return SAFE_ADVICE_ANSWER, [], reintentos, True
+        if etapa == "reintento":
+            descartados.append(_draft(etapa, candidate, check.issues()))
+        return _Checked(SAFE_ADVICE_ANSWER, [], reintentos, True, descartados)
     if check.unbacked:
+        if etapa == "reintento":
+            descartados.append(_draft(etapa, candidate, check.issues()))
         quitadas = [f.text for f in check.unbacked]
         texto = f"{remove_unbacked(candidate, check.unbacked)}\n\n{removal_note(len(quitadas))}"
-        return texto, quitadas, reintentos, False
-    return candidate, [], reintentos, False
+        return _Checked(texto, quitadas, reintentos, False, descartados)
+    return _Checked(candidate, [], reintentos, False, descartados)
 
 
 def tokens(text: str) -> list[str]:

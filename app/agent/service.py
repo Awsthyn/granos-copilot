@@ -161,6 +161,7 @@ async def ask_agent(
             cifras_quitadas=result.cifras_quitadas,
             reintentos=result.reintentos,
             latency_ms=round((time.perf_counter() - started) * 1000),
+            borradores_descartados=result.borradores_descartados,
         )
     for event in _answer_events(result.texto, result.fuentes):
         yield event

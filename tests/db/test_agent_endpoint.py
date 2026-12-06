@@ -113,3 +113,28 @@ async def test_rate_limit_per_ip_returns_429(sessions: Sessions, ask: Ask) -> No
     statuses = [(await ask(FakeProvider(), limit=2)).status_code for _ in range(3)]
 
     assert statuses == [200, 200, 429]
+
+
+async def test_discarded_draft_is_stored_in_agent_runs(sessions: Sessions, ask: Ask) -> None:
+    """Protects the stored eval trail; rejects a run row without the draft the check rejected."""
+    await _seed(sessions)
+    call = ToolCall(id="c1", name="get_prices", arguments={"grano": "soja", "tipo": "pizarra"})
+    invented = "La soja quedó en $ 612.000/t."
+    fake = FakeProvider(
+        tool_responses=[
+            LLMResponse("", tool_calls=(call,)),
+            LLMResponse(invented),
+            LLMResponse(ANSWER),
+        ]
+    )
+
+    done = _events((await ask(fake)).text)[-1][1]
+
+    async with sessions() as session:
+        drafts = await session.scalar(
+            text("SELECT borradores_descartados FROM agent_runs WHERE id = :id"),
+            {"id": done["run_id"]},
+        )
+    assert drafts is not None
+    [draft] = drafts
+    assert (draft["etapa"], draft["texto"]) == ("primer intento", invented)

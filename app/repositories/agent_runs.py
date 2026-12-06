@@ -73,6 +73,7 @@ async def finish_run(
     cifras_quitadas: Sequence[str],
     reintentos: int,
     latency_ms: int,
+    borradores_descartados: Sequence[dict[str, Any]] = (),
     error_type: str | None = None,
 ) -> None:
     await session.execute(
@@ -87,6 +88,7 @@ async def finish_run(
             cifras_quitadas=list(cifras_quitadas),
             reintentos=reintentos,
             latency_ms=latency_ms,
+            borradores_descartados=list(borradores_descartados),
             error_type=error_type,
         )
     )

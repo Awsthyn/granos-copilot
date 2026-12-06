@@ -204,3 +204,46 @@ async def test_bad_arguments_go_back_to_the_model_as_an_error() -> None:
     assert log.steps[0]["ok"] is False
     assert "Argumentos inválidos" in log.steps[0]["resumen"]
     assert result.estado == "ok"
+
+
+async def test_rejected_draft_is_kept_with_its_reasons() -> None:
+    """Protects the eval trail; rejects losing the draft the retry replaced, or its reason."""
+    fake = FakeProvider(
+        tool_responses=[
+            _call("calc_merma", MERMA_ARGS),
+            LLMResponse("La merma es 3,1 %."),
+            LLMResponse(GOOD_ANSWER),
+        ]
+    )
+
+    result, _, _ = await _run(fake)
+
+    [draft] = result.borradores_descartados
+    assert (draft["etapa"], draft["texto"]) == ("primer intento", "La merma es 3,1 %.")
+    assert any("3,1" in motivo for motivo in draft["motivos"])
+    assert result.texto == GOOD_ANSWER
+
+
+async def test_both_drafts_are_kept_when_the_retry_also_fails() -> None:
+    """Protects the eval trail; rejects dropping a failed retry replaced by the fixed answer."""
+    fake = FakeProvider(
+        tool_responses=[
+            LLMResponse("Te recomiendo vender hoy."),
+            LLMResponse("Te conviene esperar."),
+        ]
+    )
+
+    result, _, _ = await _run(fake, pregunta="¿Vendo hoy o espero?")
+
+    assert [d["etapa"] for d in result.borradores_descartados] == ["primer intento", "reintento"]
+    assert result.borradores_descartados[1]["texto"] == "Te conviene esperar."
+    assert any("recomendación" in m for m in result.borradores_descartados[1]["motivos"])
+
+
+async def test_clean_answer_keeps_no_drafts() -> None:
+    """Protects signal quality; rejects logging a draft when the first answer was shown as is."""
+    fake = FakeProvider(tool_responses=[_call("calc_merma", MERMA_ARGS), LLMResponse(GOOD_ANSWER)])
+
+    result, _, _ = await _run(fake)
+
+    assert result.borradores_descartados == []
