@@ -24,6 +24,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     PrimaryKeyConstraint,
     String,
@@ -349,3 +350,34 @@ class ExtraccionCorreccion(Base):
     valor_extraido: Mapped[str | None] = mapped_column(Text)
     valor_final: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+FEEDBACK_VALORES = ("positivo", "negativo")
+
+
+class AgentFeedback(Base):
+    """A user's opinion of one agent answer (thumbs up/down and an optional comment)."""
+
+    __tablename__ = "agent_feedback"
+    __table_args__ = (
+        CheckConstraint(_in("valor", FEEDBACK_VALORES), name="ck_agent_feedback_valor"),
+    )
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("agent_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    valor: Mapped[str] = mapped_column(String(10))
+    comentario: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExtraccionArchivo(Base):
+    """The uploaded PDF, kept only while its extraction waits for review (ADR-013)."""
+
+    __tablename__ = "extraccion_archivos"
+
+    extraccion_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("extracciones.id", ondelete="CASCADE"), primary_key=True
+    )
+    contenido: Mapped[bytes] = mapped_column(LargeBinary)
+    content_type: Mapped[str] = mapped_column(String(40))

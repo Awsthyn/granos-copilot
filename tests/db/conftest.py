@@ -25,7 +25,7 @@ TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or DEFAULT_TEST_DATABASE
 DATA_TABLES = (
     "precios, operaciones, productores, estimaciones_agricolas, llm_calls, briefs, "
     "documentos, chunks, agent_runs, agent_steps, agent_rate_limits, extracciones, "
-    "extraccion_correcciones"
+    "extraccion_correcciones, extraccion_archivos, agent_feedback"
 )
 
 

@@ -23,3 +23,9 @@ async def save(session: AsyncSession, brief: Brief) -> Brief:
     session.add(brief)
     await session.flush()
     return brief
+
+
+async def list_recent(session: AsyncSession, limit: int) -> list[Brief]:
+    """Newest first; a forced regeneration shows as one more row of the same day."""
+    statement = select(Brief).order_by(Brief.created_at.desc(), Brief.id.desc()).limit(limit)
+    return list(await session.scalars(statement))

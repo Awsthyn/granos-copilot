@@ -1,34 +1,19 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# granos-copilot · web
 
-## Getting Started
+Front del prototipo (Next.js App Router, TypeScript, Tailwind). UI en español rioplatense para la mesa comercial de una corredora **ficticia**.
 
-First, run the development server:
+| Página | Qué hace |
+|--------|----------|
+| `/chat` | Asistente: respuesta en streaming (SSE de `POST /agent`), pasos en castellano, fuentes, 👍/👎 con comentario |
+| `/informes` | Historial de informes diarios y "Generar el de hoy" (route handler con el token del lado del servidor) |
+| `/bandeja` | Revisión de confirmaciones: documento + datos propuestos, evidencia al pasar el mouse, aprobar (Ctrl+Enter) o rechazar |
+| `/uso` | Métricas para la reunión de seguimiento con el negocio |
 
 ```bash
+cp .env.example .env.local
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Cada página espera a que la API conteste `/health` (Render Free se duerme) y lo avisa. Ver el README del repo y el ADR-013.

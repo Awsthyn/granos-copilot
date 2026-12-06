@@ -1,6 +1,8 @@
 """Choosing the producer a written name designates. Shared by the P2 agent and P3 extraction."""
 
-from app.repositories.agent_data import ProductorCandidate
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.repositories.agent_data import ProductorCandidate, find_productores
 
 
 def resolve_candidates(candidates: list[ProductorCandidate]) -> ProductorCandidate | None:
@@ -16,3 +18,11 @@ def resolve_candidates(candidates: list[ProductorCandidate]) -> ProductorCandida
         return None
     contains = [c for c in candidates if c.match == "contiene"]
     return contains[0] if len(contains) == 1 else None
+
+
+async def search_productores(
+    sessions: async_sessionmaker[AsyncSession], nombre: str
+) -> list[ProductorCandidate]:
+    """Producers matching a name (exact, contains or similar), for the reviewer to pick from."""
+    async with sessions() as session:
+        return await find_productores(session, nombre)

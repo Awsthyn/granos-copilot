@@ -6,11 +6,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     Extraccion,
+    ExtraccionArchivo,
     ExtraccionCorreccion,
     Grano,
     Operacion,
@@ -181,4 +182,37 @@ async def review_totals(session: AsyncSession) -> ReviewTotals:
         aprobadas=counts.get("aprobada", 0),
         rechazadas=counts.get("rechazada", 0),
         segundos_medios=None if seconds is None else float(seconds),
+    )
+
+
+# --- the PDF, kept only while pending (ADR-013) --------------------------------------------
+
+
+async def insert_archivo(
+    session: AsyncSession, extraccion_id: uuid.UUID, contenido: bytes, content_type: str
+) -> None:
+    session.add(
+        ExtraccionArchivo(
+            extraccion_id=extraccion_id, contenido=contenido, content_type=content_type
+        )
+    )
+    await session.flush()
+
+
+async def get_archivo(session: AsyncSession, extraccion_id: uuid.UUID) -> ExtraccionArchivo | None:
+    return await session.get(ExtraccionArchivo, extraccion_id)
+
+
+async def has_archivo(session: AsyncSession, extraccion_id: uuid.UUID) -> bool:
+    found = await session.scalar(
+        select(ExtraccionArchivo.extraccion_id).where(
+            ExtraccionArchivo.extraccion_id == extraccion_id
+        )
+    )
+    return found is not None
+
+
+async def delete_archivo(session: AsyncSession, extraccion_id: uuid.UUID) -> None:
+    await session.execute(
+        delete(ExtraccionArchivo).where(ExtraccionArchivo.extraccion_id == extraccion_id)
     )

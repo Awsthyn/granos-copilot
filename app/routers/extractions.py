@@ -5,7 +5,17 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -23,6 +33,8 @@ from app.extraction.service import (
     extract_document,
     extraction_metrics,
     get_extraction,
+    get_pdf,
+    has_pdf,
     list_extractions,
     reject_extraction,
 )
@@ -70,6 +82,7 @@ class ExtraccionDetalle(BaseModel):
     prompt_version: str
     provider: str
     model: str
+    tiene_pdf: bool  # the original PDF is served at /extractions/{id}/pdf until review
 
 
 class Aprobada(BaseModel):
@@ -84,7 +97,7 @@ class Rechazada(BaseModel):
     estado: Literal["rechazada"] = "rechazada"
 
 
-def _detalle(row: Extraccion) -> ExtraccionDetalle:
+def _detalle(row: Extraccion, tiene_pdf: bool) -> ExtraccionDetalle:
     return ExtraccionDetalle(
         id=row.id,
         created_at=row.created_at,
@@ -100,6 +113,7 @@ def _detalle(row: Extraccion) -> ExtraccionDetalle:
         prompt_version=row.prompt_version,
         provider=row.provider,
         model=row.model,
+        tiene_pdf=tiene_pdf,
     )
 
 
@@ -119,14 +133,14 @@ def _resumen(row: Extraccion) -> ExtraccionResumen:
     )
 
 
-async def _pdf_text(archivo: UploadFile) -> str:
+async def _read_pdf(archivo: UploadFile) -> tuple[str, bytes]:
     data = await archivo.read(MAX_PDF_BYTES + 1)
     if len(data) > MAX_PDF_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "el PDF supera los 2 MB")
     if archivo.content_type != PDF_CONTENT_TYPE or not data.startswith(b"%PDF-"):
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "solo se aceptan archivos PDF")
     try:
-        return await asyncio.to_thread(pdf_to_text, data)
+        return await asyncio.to_thread(pdf_to_text, data), data
     except PdfTextError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
@@ -152,8 +166,10 @@ async def create_extraction(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "mandá un PDF en 'archivo' o un mail en 'texto'"
         )
+    pdf: bytes | None = None
     if archivo is not None:
-        source, origen, nombre = await _pdf_text(archivo), "pdf", archivo.filename
+        source, pdf = await _read_pdf(archivo)
+        origen, nombre = "pdf", archivo.filename
     else:
         assert texto is not None
         source, origen, nombre = texto.replace("\r\n", "\n").strip(), "mail", None
@@ -173,6 +189,7 @@ async def create_extraction(
             llm=llm,
             rangos=domain.rangos,
             today=today,
+            pdf=pdf,
         )
     except QuotaExceededError:
         raise HTTPException(
@@ -183,7 +200,7 @@ async def create_extraction(
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "el proveedor de IA falló; probá de nuevo"
         ) from None
-    return _detalle(row)
+    return _detalle(row, tiene_pdf=pdf is not None)
 
 
 @router.get("/extractions", summary="List extractions, newest first")
@@ -198,9 +215,31 @@ async def list_all(
 @router.get("/extractions/{extraccion_id}", summary="One extraction with its source text")
 async def get_one(sessions: Sessions, extraccion_id: uuid.UUID) -> ExtraccionDetalle:
     try:
-        return _detalle(await get_extraction(sessions, extraccion_id))
+        row = await get_extraction(sessions, extraccion_id)
     except ExtractionNotFoundError as exc:
         raise _review_error(exc) from None
+    return _detalle(row, tiene_pdf=await has_pdf(sessions, extraccion_id))
+
+
+@router.get(
+    "/extractions/{extraccion_id}/pdf",
+    summary="The original PDF, only while the extraction waits for review",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def get_original_pdf(sessions: Sessions, extraccion_id: uuid.UUID) -> Response:
+    """404 for mails, and for PDFs already approved or rejected (the file is deleted then)."""
+    try:
+        data = await get_pdf(sessions, extraccion_id)
+    except ExtractionNotFoundError:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "no hay PDF guardado para esa extracción"
+        ) from None
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": "inline", "Cache-Control": "no-store"},
+    )
 
 
 def _review_error(exc: Exception) -> HTTPException:

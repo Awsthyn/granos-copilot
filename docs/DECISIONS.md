@@ -306,7 +306,7 @@ La muestra es chica: es un punto de partida, no una medición.
 - **Validaciones de negocio (solo agregan alertas, no deciden):** productor resuelto contra la base con la misma regla que el agente (exacto o único "contiene"; los parecidos se sugieren, nunca se eligen), campos obligatorios presentes (el precio no es obligatorio en operaciones a fijar), toneladas > 0, precio dentro de la banda de `config/rangos_precios.yaml`, entrega que no empieza antes del cierre, cierre no posterior a hoy. Si el documento no dice la moneda o el año, el valor se conserva pero con confianza baja o media y una alerta.
 - **Aprobación:** quien revisa manda los valores finales. La operación (`origen = extraccion`), una fila de corrección por campo y el cambio de estado van en una sola transacción, con la extracción bloqueada (`FOR UPDATE`): una segunda aprobación da 409 y no crea otra operación.
 - **Métrica:** precisión por campo = correcciones con `valor_extraido = valor_final` sobre extracciones aprobadas (los dos vacíos cuenta como correcto). El tiempo de revisión se mide desde la carga hasta la decisión, no es tiempo activo.
-- **Almacenamiento:** se guarda el texto extraído del PDF, nunca el PDF (Neon free, disco efímero de Render). Un PDF sin texto (escaneo) se rechaza sin llamar al modelo: va a carga manual. Límites: PDF de 2 MB y 10 páginas, texto de 10.000 caracteres.
+- **Almacenamiento:** se guarda el texto extraído del PDF; el PDF solo mientras espera revisión (ADR-013; Neon free, disco efímero de Render). Un PDF sin texto (escaneo) se rechaza sin llamar al modelo: va a carga manual. Límites: PDF de 2 MB y 10 páginas, texto de 10.000 caracteres.
 
 **Trade-off:**
 - **Ganamos:** un valor que no está escrito en el documento no llega a la pantalla de revisión, y un documento con instrucciones no cambia ni el estado ni los números.
@@ -320,3 +320,36 @@ La muestra es chica: es un punto de partida, no una medición.
 - si la precisión por campo muestra que un campo se corrige seguido por evidencia "no encontrada" (señal de que hay que ajustar la normalización o el prompt, no de relajar la regla);
 - cuando haya autenticación;
 - si aparecen documentos escaneados en volumen (OCR no entra en Render Free: 512 MB).
+
+---
+
+## ADR-013: la web llama a la API desde el navegador; el PDF se guarda solo mientras espera revisión
+
+- **Estado:** Aceptada (modifica el punto "Almacenamiento" del ADR-012)
+- **Fecha:** 2026-12-07
+
+**Contexto:** La fase C7 suma la web (Vercel Hobby). Hacía falta decidir:
+- por dónde pasan los pedidos: directo del navegador a la API, o a través de funciones de Next;
+- dónde vive el token de `GET /brief/daily`;
+- cómo ve Martín el documento original en la bandeja, si el ADR-012 decía que el PDF no se guarda.
+
+**Opciones:**
+1. Todo a través de route handlers de Next (la API queda escondida).
+2. El navegador llama a la API directo; solo lo que necesita un secreto pasa por un route handler.
+3. Para el PDF: no guardarlo (solo el texto), guardarlo para siempre, o guardarlo hasta que se apruebe o rechace.
+
+**Decisión:**
+- **Opción 2.** El navegador llama a la API (CORS limitado a `CORS_ORIGINS`), así el streaming del chat y los ~60 s de arranque en frío de Render no corren dentro de una función de Vercel. Cada página espera a que `/health` responda y muestra "despertando el servidor, puede tardar ~1 minuto" mientras tanto.
+- **Token del informe:** "Generar el de hoy" llama a `POST /api/informes/hoy`, un route handler que agrega `BRIEF_API_TOKEN` del lado del servidor. La variable no lleva el prefijo `NEXT_PUBLIC_`, así que nunca entra al bundle del navegador, y el handler devuelve solo fecha, si estaba en caché y si fue fallback.
+- **PDF hasta la revisión:** el PDF (máximo 2 MB) se guarda en `extraccion_archivos` solo mientras la extracción está `pendiente_revision`, y se borra en la misma transacción que la aprueba o la rechaza. `GET /extractions/{id}/pdf` lo sirve para el visor; después devuelve 404. Lo que queda para siempre sigue siendo el texto.
+
+**Trade-off:**
+- **Ganamos:** quien revisa ve el documento tal cual llegó, el token no sale del servidor y la web no paga el arranque en frío dentro de sus funciones.
+- **Resignamos:**
+  - La URL de la API es pública (ya lo era para `/agent`). Los endpoints de revisión siguen sin autenticación (ver ADR-012).
+  - Una bandeja con muchos pendientes ocupa espacio en Neon (2 MB por PDF como máximo). Si se acumulan, hace falta un límite de pendientes o un vencimiento.
+  - Un PDF aprobado no se puede volver a ver desde la app: queda su texto.
+
+**Cuándo revisarla:**
+- cuando haya autenticación (los endpoints de revisión y el feedback pasan a requerir sesión);
+- si los pendientes ocupan una parte relevante de la cuota de Neon.

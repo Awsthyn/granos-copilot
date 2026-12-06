@@ -1,95 +1,31 @@
+@import "tailwindcss";
+
+/* Light only, on purpose: one palette whose contrast we checked (WCAG AA for text). */
 :root {
-  color-scheme: light dark;
-  --fg: #1c1b18;
-  --bg: #fbfaf7;
-  --muted: #6b675e;
-  --ok: #2f6f3e;
-  --warn: #8a5a00;
-  --error: #a3271f;
-  --border: #e2ded4;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fg: #ece9e1;
-    --bg: #161512;
-    --muted: #a39e92;
-    --ok: #7cc48c;
-    --warn: #e2b04a;
-    --error: #f08a80;
-    --border: #34322c;
-  }
-}
-
-* {
-  box-sizing: border-box;
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-series: #257de0; /* the one data series color (bars in /uso) */
 }
 
 body {
-  margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  line-height: 1.5;
-  color: var(--fg);
-  background: var(--bg);
+  @apply bg-stone-50 text-stone-900 antialiased;
 }
 
-main {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 3rem 1.25rem;
+/* Visible focus for keyboard users on every interactive element. */
+:where(a, button, input, select, textarea, summary, iframe, [tabindex]):focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
-h1 {
-  margin: 0 0 0.25rem;
-  font-size: 2rem;
-}
-
-h2 {
-  font-size: 1.1rem;
-  margin: 2rem 0 0.5rem;
-}
-
-.lead {
-  margin: 0;
-  color: var(--muted);
-}
-
-.status {
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
-  border-left-width: 4px;
-  border-radius: 6px;
-}
-
-.status p {
-  margin: 0;
-}
-
-.status-checking {
-  border-left-color: var(--muted);
-}
-
-.status-waking {
-  border-left-color: var(--warn);
-}
-
-.status-ok {
-  border-left-color: var(--ok);
-}
-
-.status-error {
-  border-left-color: var(--error);
-}
-
-.status button {
-  margin-top: 0.5rem;
-  padding: 0.35rem 0.9rem;
-  font: inherit;
-  cursor: pointer;
-}
-
-.notice {
-  margin-top: 2.5rem;
-  font-size: 0.875rem;
-  color: var(--muted);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

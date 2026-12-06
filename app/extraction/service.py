@@ -65,9 +65,11 @@ async def extract_document(
     llm: LLMProvider,
     rangos: RangosConfig,
     today: date,
+    pdf: bytes | None = None,
 ) -> Extraccion:
     """One LLM call, then the deterministic checks. Quota and provider errors propagate (the
-    caller retries later); an unusable model answer is stored empty for manual entry."""
+    caller retries later); an unusable model answer is stored empty for manual entry. The PDF,
+    if any, is kept until the review decision (ADR-013)."""
     error: str | None = None
     try:
         extraida = await llm.generate_structured(
@@ -90,7 +92,7 @@ async def extract_document(
         fields, candidatos=candidatos, rangos=rangos, today=today, error=error
     )
     async with sessions.begin() as session:
-        return await repo.insert_extraccion(
+        row = await repo.insert_extraccion(
             session,
             origen=origen,
             archivo_nombre=archivo_nombre,
@@ -100,6 +102,9 @@ async def extract_document(
             provider=llm.name,
             model=llm.chat_model,
         )
+        if pdf is not None:
+            await repo.insert_archivo(session, row.id, pdf, "application/pdf")
+        return row
 
 
 async def list_extractions(sessions: Sessions, estado: str | None, limit: int) -> list[Extraccion]:
@@ -113,6 +118,20 @@ async def get_extraction(sessions: Sessions, extraccion_id: uuid.UUID) -> Extrac
     if row is None:
         raise ExtractionNotFoundError(str(extraccion_id))
     return row
+
+
+async def has_pdf(sessions: Sessions, extraccion_id: uuid.UUID) -> bool:
+    async with sessions() as session:
+        return await repo.has_archivo(session, extraccion_id)
+
+
+async def get_pdf(sessions: Sessions, extraccion_id: uuid.UUID) -> bytes:
+    """The original PDF while the extraction is pending; afterwards it no longer exists."""
+    async with sessions() as session:
+        archivo = await repo.get_archivo(session, extraccion_id)
+    if archivo is None:
+        raise ExtractionNotFoundError(str(extraccion_id))
+    return archivo.contenido
 
 
 # --- review --------------------------------------------------------------------------------
@@ -214,6 +233,7 @@ async def approve_extraction(
             for campo in CAMPOS
         ]
         await repo.insert_correcciones(session, row.id, valores)
+        await repo.delete_archivo(session, row.id)
         row.estado = "aprobada"
         row.revisado_por = aprobacion.revisado_por
         row.revisado_at = func.now()  # pyright: ignore[reportAttributeAccessIssue]
@@ -224,6 +244,7 @@ async def approve_extraction(
 async def reject_extraction(sessions: Sessions, extraccion_id: uuid.UUID, rechazo: Rechazo) -> None:
     async with sessions.begin() as session:
         row = await _pending(session, extraccion_id)
+        await repo.delete_archivo(session, row.id)
         row.estado = "rechazada"
         row.revisado_por = rechazo.revisado_por
         row.motivo_rechazo = rechazo.motivo
