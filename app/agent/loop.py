@@ -31,7 +31,7 @@ from app.agent.guardrail import (
 from app.agent.prompts import MAX_STEPS_PROMPT, correction_prompt, system_prompt
 from app.agent.tools import TOOLS
 from app.agent.tools.base import AnyTool, ToolContext, ToolError
-from app.agent.tools.hedge import LEYENDA, SIMULATE_HEDGE
+from app.agent.tools.hedge import LEYENDA, SIMULATE_HEDGE, SimulateHedgeInput, scenario_inputs
 from app.llm.base import (
     AssistantMessage,
     LLMProvider,
@@ -110,6 +110,8 @@ class _Evidence:
     dates: set[date] = field(default_factory=set[date])
     fuentes: list[str] = field(default_factory=list[str])
     tools_used: set[str] = field(default_factory=set[str])
+    # Validated inputs of every hedge scenario run, restated under the answer.
+    hedges: list[SimulateHedgeInput] = field(default_factory=list[SimulateHedgeInput])
 
     def add_result(self, content: str) -> None:
         values, dates = trusted_from_json_text(content)
@@ -151,6 +153,8 @@ async def _run_tool(
         return _error("La consulta a la base falló o tardó demasiado. Probá más tarde."), False
     evidence.add_fuentes(output.fuentes)
     evidence.tools_used.add(call.name)
+    if call.name == SIMULATE_HEDGE.name:
+        evidence.hedges.append(SimulateHedgeInput.model_validate(call.arguments))
     return output.model_dump_json(), True
 
 
@@ -227,9 +231,11 @@ async def run_agent(
     texto, quitadas = checked.texto, checked.quitadas
     if hit_max:
         texto = f"{MAX_STEPS_NOTE}\n\n{texto}"
-    hedge_used = SIMULATE_HEDGE.name in evidence.tools_used
-    if hedge_used and LEYENDA not in texto and not checked.advice_replaced:
-        texto = f"{texto}\n\n{LEYENDA}"
+    if evidence.hedges and not checked.advice_replaced:
+        # Inputs, then the legend, both added by code: the legend always closes the answer.
+        inputs = "\n".join(dict.fromkeys(scenario_inputs(h) for h in evidence.hedges))
+        texto = texto.replace(LEYENDA, "").rstrip()
+        texto = f"{texto}\n\n{inputs}\n\n{LEYENDA}"
     estado: Estado = "max_pasos" if hit_max else "no_verificada" if quitadas else "ok"
     yield AgentResult(
         texto=texto,

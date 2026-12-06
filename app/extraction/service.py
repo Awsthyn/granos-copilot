@@ -73,7 +73,7 @@ async def extract_document(
     error: str | None = None
     try:
         extraida = await llm.generate_structured(
-            [UserMessage(user_message(texto, new_delimiter()))],
+            [UserMessage(user_message(texto, new_delimiter(), fecha_recepcion=today))],
             SYSTEM_PROMPT,
             ConfirmacionExtraida,
         )

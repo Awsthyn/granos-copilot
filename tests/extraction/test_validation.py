@@ -249,3 +249,62 @@ def test_grain_outside_catalog_is_emptied() -> None:
 
     assert fields.campos["grano"].valor is None
     assert fields.campos["grano"].alertas == ["fuera_de_catalogo"]
+
+
+@pytest.mark.parametrize(
+    ("valor", "evidencia", "esperado"),
+    [
+        ("Venta forward (entrega futura)", "soja forward", "venta_forward"),
+        ("A fijar", "300 tn de soja a fijar", "a_fijar"),
+        ("Venta disponible", "Venta disponible", "venta_disponible"),
+    ],
+)
+def test_operation_wording_maps_to_its_catalog_code(
+    valor: str, evidencia: str, esperado: str
+) -> None:
+    """Protects the catalog mapping; rejects emptying a type the model wrote in words."""
+    texto = source_text("mail_08.txt") + "\n" + evidencia
+    payload = with_fields(MAIL_08, tipo_operacion=campo(valor, evidencia))
+
+    fields = check_fields(ConfirmacionExtraida.model_validate(payload), texto)
+
+    assert fields.campos["tipo_operacion"].valor == esperado
+
+
+def test_ambiguous_operation_wording_is_not_guessed() -> None:
+    """Protects 'never guess'; rejects picking one code when the wording names two."""
+    texto = source_text("mail_08.txt") + "\nforward a fijar"
+    payload = with_fields(MAIL_08, tipo_operacion=campo("forward a fijar", "forward a fijar"))
+
+    fields = check_fields(ConfirmacionExtraida.model_validate(payload), texto)
+
+    assert fields.campos["tipo_operacion"].valor is None
+    assert fields.campos["tipo_operacion"].alertas == ["fuera_de_catalogo"]
+
+
+@pytest.mark.parametrize(
+    ("valor", "evidencia", "esperado"),
+    [
+        ("$", "$ 288.000 por tonelada", "ARS"),
+        ("pesos", "289.000 pesos la tonelada", "ARS"),
+        ("U$S", "U$S 354 la tonelada", "USD"),
+    ],
+)
+def test_currency_symbol_maps_to_its_code(valor: str, evidencia: str, esperado: str) -> None:
+    """Protects the currency mapping; rejects emptying a currency written as a symbol or word."""
+    texto = source_text("mail_08.txt") + "\n" + evidencia
+    payload = with_fields(MAIL_08, moneda=campo(valor, evidencia))
+
+    fields = check_fields(ConfirmacionExtraida.model_validate(payload), texto)
+
+    assert fields.campos["moneda"].valor == esperado
+
+
+def test_mapped_currency_still_needs_matching_evidence() -> None:
+    """Protects evidence checks after mapping; rejects '$' accepted against a dollar fragment."""
+    texto = source_text("mail_08.txt")
+    payload = with_fields(MAIL_08, moneda=campo("$", "354 dólares la tonelada"))
+
+    fields = check_fields(ConfirmacionExtraida.model_validate(payload), texto)
+
+    assert fields.campos["moneda"].valor is None

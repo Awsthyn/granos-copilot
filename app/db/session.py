@@ -51,9 +51,15 @@ def engine_config(raw_url: str) -> EngineConfig:
 
 
 def create_engine(raw_url: str) -> AsyncEngine:
+    """Engine for the app. `hide_parameters` keeps bound values (CUITs, document text) out of
+    SQLAlchemy's exception messages, and so out of the logs."""
     config = engine_config(raw_url)
     return create_async_engine(
-        config.url, connect_args=config.connect_args, pool_pre_ping=True, pool_size=5
+        config.url,
+        connect_args=config.connect_args,
+        pool_pre_ping=True,
+        pool_size=5,
+        hide_parameters=True,
     )
 
 

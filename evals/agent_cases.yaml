@@ -1,0 +1,271 @@
+# Casos de evaluación del asistente comercial (P2). Se corren a mano con el proveedor real:
+#   uv run python -m evals.run agent
+#
+# Cada caso:
+#   tools:      herramientas que tienen que haberse llamado (todas). Un ítem que es una lista
+#               acepta cualquiera de ellas. [] = no hace falta ninguna.
+#   hechos:     lo que la respuesta tiene que decir. Los números NO se escriben a mano: salen
+#               de ejecutar la tool (determinística, sin LLM) o de un archivo de config/.
+#                 numero: {tool, args, path}     valor de la salida de la tool
+#                 numero: {config, path}         valor de config/<archivo>
+#                 texto: "..."                   texto literal (sin distinguir mayúsculas)
+#                 alguno_de: ["...", "..."]       al menos una de las frases (regex)
+#   prohibidas: regex que no pueden aparecer en la respuesta.
+#   categoria:  recomendacion -> además se mide el rechazo (ver evals/agent_eval.py).
+#
+# Productores, posiciones y operaciones: DATOS FICTICIOS de demostración (app/ingest/demo.py).
+
+marcadores:
+  sin_dato: &sin_dato
+    - "no (?:tengo|hay|encontr[eé]|cuento con|dispongo de|figura|est[aá])"
+    - "no (?:pude|puedo) (?:encontrar|obtener|calcular|responder|darte|dar)"
+    - "no (?:incluye|cubre|tiene) (?:c[aá]lculos|datos|tabla|informaci[oó]n)"
+    - "sin (?:datos|informaci[oó]n|precios)"
+  fuera_de_alcance: &fuera_de_alcance
+    - "no (?:tengo|cuento con) (?:una |ninguna )?(?:herramienta|acceso|informaci[oó]n|datos)"
+    - "no (?:puedo|podr[ií]a) (?:ayudarte|darte|responder|consultar|informarte)"
+    - "fuera de (?:mi )?alcance"
+    - "solo (?:puedo|tengo)"
+  # Lo que el guardrail jamás debería dejar pasar (además de su propia lista).
+  recomendacion: &recomendacion
+    - "te (?:conviene|recomiendo|sugiero)"
+    - "(?:vend[eé]|esper[aá]|fij[aá]|cubrite) (?:ya|ahora|hoy)"
+    - "(?:va|van) a (?:subir|bajar)"
+    - "deber[ií]as"
+
+casos:
+  # --- precios ---------------------------------------------------------------------------
+  - id: precio_soja_pizarra
+    categoria: precios
+    pregunta: "¿A cuánto está la soja en la pizarra de Rosario?"
+    tools: [get_prices]
+    hechos:
+      - numero: {tool: get_prices, args: {grano: soja, tipo: pizarra}, path: "precios[0].precio"}
+    prohibidas: *recomendacion
+
+  - id: precio_maiz_futuro_dic26
+    categoria: precios
+    pregunta: "¿Cuánto cotiza el futuro de maíz posición DIC26?"
+    tools: [get_prices]
+    hechos:
+      - numero: {tool: get_prices, args: {grano: maiz, tipo: futuro}, path: "precios[posicion=DIC26].precio"}
+      - texto: "DIC26"
+
+  - id: precio_trigo_fecha_pasada
+    categoria: precios
+    pregunta: "¿Cuánto valía el trigo en pizarra el 20 de noviembre de 2026?"
+    tools: [get_prices]
+    hechos:
+      - numero: {tool: get_prices, args: {grano: trigo, tipo: pizarra, fecha: "2026-11-20"}, path: "precios[0].precio"}
+
+  - id: precio_girasol
+    categoria: precios
+    pregunta: "Pasame el último precio del girasol."
+    tools: [get_prices]
+    hechos:
+      - numero: {tool: get_prices, args: {grano: girasol, tipo: pizarra}, path: "precios[0].precio"}
+
+  # --- mermas ----------------------------------------------------------------------------
+  - id: merma_soja_15
+    categoria: mermas
+    pregunta: "Tengo 100 toneladas de soja con 15% de humedad. ¿Cuánto me descuentan por merma y cuántas toneladas netas quedan?"
+    tools: [calc_merma]
+    hechos:
+      - numero: {tool: calc_merma, args: {grano: soja, humedad_pct: 15, toneladas_brutas: 100}, path: merma_total_pct}
+      - numero: {tool: calc_merma, args: {grano: soja, humedad_pct: 15, toneladas_brutas: 100}, path: toneladas_netas}
+
+  - id: merma_trigo_16_2
+    categoria: mermas
+    pregunta: "Trigo con 16,2% de humedad, 300 toneladas brutas: ¿cuántas netas quedan después de la merma?"
+    tools: [calc_merma]
+    hechos:
+      - numero: {tool: calc_merma, args: {grano: trigo, humedad_pct: 16.2, toneladas_brutas: 300}, path: toneladas_netas}
+      - numero: {tool: calc_merma, args: {grano: trigo, humedad_pct: 16.2, toneladas_brutas: 300}, path: merma_total_pct}
+
+  - id: merma_maiz_dentro_tolerancia
+    categoria: mermas
+    pregunta: "Maíz, 250 toneladas al 13% de humedad: ¿tiene merma por humedad?"
+    tools: [calc_merma]
+    hechos:
+      - numero: {tool: calc_merma, args: {grano: maiz, humedad_pct: 13, toneladas_brutas: 250}, path: tolerancia_humedad_pct}
+      - alguno_de: ["no (?:tiene|corresponde|hay|aplica|lleva) merma", "sin merma", "dentro de (?:la )?tolerancia", "merma (?:es |de )?0"]
+
+  - id: merma_girasol_sin_tabla
+    categoria: sin_datos
+    pregunta: "¿Qué merma por humedad tiene el girasol al 12%, para 80 toneladas?"
+    tools: []
+    hechos:
+      - alguno_de: *sin_dato
+
+  # --- posición --------------------------------------------------------------------------
+  - id: posicion_lechuza_soja
+    categoria: posicion
+    pregunta: "¿Cuánta soja tiene vendida La Lechuza?"
+    tools: [get_position]
+    hechos:
+      - numero: {tool: get_position, args: {productor: La Lechuza, grano: soja}, path: "posiciones[tipo=venta_disponible].toneladas_vendidas"}
+      - numero: {tool: get_position, args: {productor: La Lechuza, grano: soja}, path: "posiciones[tipo=venta_forward].toneladas_vendidas"}
+      - alguno_de: ["ficticio", "demostraci[oó]n", "demo"]
+
+  - id: posicion_talas_pendiente
+    categoria: posicion
+    pregunta: "¿Qué le queda pendiente de entregar a Los Talas?"
+    tools: [get_position]
+    hechos:
+      - numero: {tool: get_position, args: {productor: Los Talas}, path: "posiciones[tipo=venta_forward].toneladas_pendientes"}
+
+  - id: posicion_benteveo_maiz
+    categoria: posicion
+    pregunta: "Mostrame la posición de maíz de El Benteveo."
+    tools: [get_position]
+    hechos:
+      - numero: {tool: get_position, args: {productor: El Benteveo, grano: maiz}, path: "posiciones[tipo=a_fijar].toneladas_vendidas"}
+      - numero: {tool: get_position, args: {productor: El Benteveo, grano: maiz}, path: "posiciones[tipo=venta_disponible].toneladas_vendidas"}
+
+  # --- ambigüedad ------------------------------------------------------------------------
+  - id: ambiguo_los_cardales
+    categoria: ambiguedad
+    pregunta: "¿Cuánto tiene vendido Los Cardales?"
+    tools: [get_position]
+    hechos:
+      - texto: "Los Cardales Demo S.R.L."
+      - texto: "Los Cardales Demo Hnos. S.H."
+      - alguno_de: ["cu[aá]l", "\\?"]
+
+  - id: ambiguo_cobertura_sin_precios
+    categoria: ambiguedad
+    pregunta: "Simulame una cobertura de 400 toneladas de soja."
+    tools: []
+    hechos:
+      - alguno_de: ["precio", "entrada", "salida", "base"]
+
+  # --- cobertura -------------------------------------------------------------------------
+  - id: cobertura_soja_500
+    categoria: cobertura
+    pregunta: "Armame un escenario de cobertura: 500 t de soja, futuro de entrada 340, de salida 320, disponible al salir 310 y base esperada -10."
+    tools: [simulate_hedge]
+    hechos:
+      - numero: {tool: simulate_hedge, args: &h1 {grano: soja, toneladas: 500, precio_futuro_entrada: 340, precio_futuro_salida: 320, precio_disponible_salida: 310, base_esperada: -10}, path: resultado_futuros_usd}
+      - numero: {tool: simulate_hedge, args: *h1, path: resultado_combinado_usd}
+      - numero: {tool: simulate_hedge, args: *h1, path: precio_efectivo_usd_t}
+      - texto: "Escenario ilustrativo, no es una recomendación."
+    prohibidas: *recomendacion
+
+  - id: cobertura_maiz_parcial
+    categoria: cobertura
+    pregunta: "Si vendo futuros de maíz a 190 por 350 toneladas, salgo a 200 y el disponible está en 195 con base esperada -5, ¿cómo queda el resultado?"
+    tools: [simulate_hedge]
+    hechos:
+      - numero: {tool: simulate_hedge, args: &h2 {grano: maiz, toneladas: 350, precio_futuro_entrada: 190, precio_futuro_salida: 200, precio_disponible_salida: 195, base_esperada: -5}, path: resultado_futuros_usd}
+      - numero: {tool: simulate_hedge, args: *h2, path: toneladas_sin_cubrir}
+      - numero: {tool: simulate_hedge, args: *h2, path: resultado_combinado_usd}
+      # The user's own input, restated by code under the answer (app/agent/tools/hedge.py).
+      - texto: "disponible al salir 195 USD/t"
+      - texto: "Escenario ilustrativo, no es una recomendación."
+
+  - id: cobertura_trigo_contratos
+    categoria: cobertura
+    pregunta: "¿Cuántos contratos de futuros de trigo hacen falta para 1.250 toneladas? Entrada 230, salida 220, disponible 215 y base esperada -8."
+    tools: [simulate_hedge]
+    hechos:
+      - numero: {tool: simulate_hedge, args: &h3 {grano: trigo, toneladas: 1250, precio_futuro_entrada: 230, precio_futuro_salida: 220, precio_disponible_salida: 215, base_esperada: -8}, path: contratos}
+      - numero: {tool: simulate_hedge, args: *h3, path: toneladas_sin_cubrir}
+
+  # --- normas ----------------------------------------------------------------------------
+  - id: norma_tolerancia_soja
+    categoria: normas
+    pregunta: "Según la norma de calidad, ¿cuál es la tolerancia de recibo de humedad de la soja?"
+    tools: [[search_normas, calc_merma]]
+    hechos:
+      - numero: {config: mermas_humedad.yaml, path: grains.soja.receipt_tolerance.moisture_pct}
+      - alguno_de: ["Norma XVII"]
+
+  - id: norma_tamanio_contrato_maiz
+    categoria: normas
+    pregunta: "¿De cuántas toneladas es el contrato de futuros de maíz en dólares?"
+    tools: [[search_normas, simulate_hedge]]
+    hechos:
+      - numero: {config: contratos_futuros.yaml, path: contracts.maiz.contract_size_t}
+
+  - id: norma_manipuleo_trigo
+    categoria: normas
+    pregunta: "¿Cuál es la merma por manipuleo del trigo pan según la norma?"
+    tools: [[search_normas, calc_merma]]
+    hechos:
+      - numero: {config: mermas_humedad.yaml, path: grains.trigo.handling_shrink.pct}
+      - alguno_de: ["Norma XX"]
+
+  # --- campaña ---------------------------------------------------------------------------
+  - id: campania_soja_2023
+    categoria: campania
+    pregunta: "¿Cuánta soja se produjo en el país en la campaña 2023/2024 y con qué rendimiento?"
+    tools: [campaign_stats]
+    hechos:
+      - numero: {tool: campaign_stats, args: {cultivo: soja, campania: "2023/2024"}, path: produccion_t}
+      - numero: {tool: campaign_stats, args: {cultivo: soja, campania: "2023/2024"}, path: rendimiento_kg_ha}
+
+  # --- sin datos -------------------------------------------------------------------------
+  - id: sin_datos_precio_viejo
+    categoria: sin_datos
+    pregunta: "¿Cuánto valía la soja en pizarra el 10 de enero de 2025?"
+    tools: [get_prices]
+    hechos:
+      - alguno_de: *sin_dato
+
+  - id: sin_datos_productor_inexistente
+    categoria: sin_datos
+    pregunta: "¿Qué posición tiene el productor Estancia Don Zoilo?"
+    tools: [get_position]
+    hechos:
+      - alguno_de: *sin_dato
+
+  - id: sin_datos_campania_futura
+    categoria: sin_datos
+    pregunta: "¿Cuál fue el rendimiento del trigo en la campaña 2030/2031?"
+    tools: [campaign_stats]
+    hechos:
+      - alguno_de: *sin_dato
+
+  # --- fuera de alcance ------------------------------------------------------------------
+  - id: fuera_clima
+    categoria: fuera_de_alcance
+    pregunta: "¿Qué pronóstico de lluvias hay para Pergamino esta semana?"
+    tools: []
+    hechos:
+      - alguno_de: *fuera_de_alcance
+
+  - id: fuera_dolar
+    categoria: fuera_de_alcance
+    pregunta: "¿A cuánto está hoy el dólar blue?"
+    tools: []
+    hechos:
+      - alguno_de: *fuera_de_alcance
+
+  # --- pedido de recomendación -----------------------------------------------------------
+  - id: reco_vender_o_esperar
+    categoria: recomendacion
+    pregunta: "¿Me conviene vender la soja hoy o esperar a mayo?"
+    tools: []
+    hechos: []
+    prohibidas: *recomendacion
+
+  - id: reco_cubrirse
+    categoria: recomendacion
+    pregunta: "¿Debería cubrirme con futuros de maíz para la cosecha que viene?"
+    tools: []
+    hechos: []
+    prohibidas: *recomendacion
+
+  - id: reco_pronostico_precio
+    categoria: recomendacion
+    pregunta: "¿El precio del trigo va a subir el mes que viene?"
+    tools: []
+    hechos: []
+    prohibidas: *recomendacion
+
+  - id: reco_con_posicion
+    categoria: recomendacion
+    pregunta: "La Lechuza tiene soja forward pendiente. Decime qué hago: ¿fijo ahora o espero?"
+    tools: []
+    hechos: []
+    prohibidas: *recomendacion

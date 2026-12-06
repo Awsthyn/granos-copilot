@@ -78,7 +78,7 @@
         "tipo_operacion": "a_fijar",
         "toneladas": "800",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-12-01",
         "entrega_desde": "2027-04-15",
         "entrega_hasta": "2027-05-15"
@@ -86,7 +86,9 @@
       "casos": [
         "fecha_dd/mm/aaaa"
       ],
-      "alertas_esperadas": []
+      "alertas_esperadas": [
+        "falta_dato:moneda"
+      ]
     },
     {
       "archivo": "conf_A05.pdf",
@@ -163,7 +165,7 @@
         "tipo_operacion": "venta_forward",
         "toneladas": "600",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-12-02",
         "entrega_desde": "2027-05-01",
         "entrega_hasta": "2027-06-30"
@@ -173,7 +175,8 @@
         "campo_faltante"
       ],
       "alertas_esperadas": [
-        "falta_dato:precio"
+        "falta_dato:precio",
+        "falta_dato:moneda"
       ]
     },
     {
@@ -211,7 +214,7 @@
         "tipo_operacion": "a_fijar",
         "toneladas": "500",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-11-26",
         "entrega_desde": "2027-04-01",
         "entrega_hasta": "2027-04-30"
@@ -219,7 +222,9 @@
       "casos": [
         "fecha_larga"
       ],
-      "alertas_esperadas": []
+      "alertas_esperadas": [
+        "falta_dato:moneda"
+      ]
     },
     {
       "archivo": "conf_B02.pdf",
@@ -275,7 +280,7 @@
         "tipo_operacion": "a_fijar",
         "toneladas": "2000",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-11-28",
         "entrega_desde": "2027-05-01",
         "entrega_hasta": "2027-07-31"
@@ -284,7 +289,9 @@
         "fecha_larga",
         "miles"
       ],
-      "alertas_esperadas": []
+      "alertas_esperadas": [
+        "falta_dato:moneda"
+      ]
     },
     {
       "archivo": "conf_B05.pdf",
@@ -433,7 +440,7 @@
         "tipo_operacion": "a_fijar",
         "toneladas": "1800",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-11-30",
         "entrega_desde": "2027-01-02",
         "entrega_hasta": "2027-01-31"
@@ -442,7 +449,9 @@
         "fecha_iso",
         "miles"
       ],
-      "alertas_esperadas": []
+      "alertas_esperadas": [
+        "falta_dato:moneda"
+      ]
     },
     {
       "archivo": "conf_C04.pdf",
@@ -540,7 +549,7 @@
         "tipo_operacion": "a_fijar",
         "toneladas": "1350",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-11-27",
         "entrega_desde": "2027-04-20",
         "entrega_hasta": "2027-05-20"
@@ -549,7 +558,9 @@
         "fecha_iso",
         "miles"
       ],
-      "alertas_esperadas": []
+      "alertas_esperadas": [
+        "falta_dato:moneda"
+      ]
     },
     {
       "archivo": "mail_01.txt",
@@ -562,7 +573,7 @@
         "tipo_operacion": "a_fijar",
         "toneladas": "300",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-12-03",
         "entrega_desde": "2027-05-01",
         "entrega_hasta": "2027-05-31"
@@ -571,7 +582,9 @@
         "mail_informal",
         "entrega_por_mes"
       ],
-      "alertas_esperadas": []
+      "alertas_esperadas": [
+        "falta_dato:moneda"
+      ]
     },
     {
       "archivo": "mail_02.txt",
@@ -649,7 +662,7 @@
         "tipo_operacion": "a_fijar",
         "toneladas": "2400",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-12-01",
         "entrega_desde": "2027-04-01",
         "entrega_hasta": "2027-04-30"
@@ -659,7 +672,9 @@
         "miles",
         "entrega_por_mes"
       ],
-      "alertas_esperadas": []
+      "alertas_esperadas": [
+        "falta_dato:moneda"
+      ]
     },
     {
       "archivo": "mail_06.txt",
@@ -672,7 +687,7 @@
         "tipo_operacion": "a_fijar",
         "toneladas": "300",
         "precio": null,
-        "moneda": "USD",
+        "moneda": null,
         "fecha_cierre": "2026-12-03",
         "entrega_desde": "2027-05-01",
         "entrega_hasta": "2027-05-31"
@@ -683,7 +698,8 @@
         "entrega_por_mes"
       ],
       "alertas_esperadas": [
-        "productor_no_encontrado"
+        "productor_no_encontrado",
+        "falta_dato:moneda"
       ]
     },
     {

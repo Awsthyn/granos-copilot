@@ -353,3 +353,32 @@ La muestra es chica: es un punto de partida, no una medición.
 **Cuándo revisarla:**
 - cuando haya autenticación (los endpoints de revisión y el feedback pasan a requerir sesión);
 - si los pendientes ocupan una parte relevante de la cuota de Neon.
+
+---
+
+## ADR-014: evals a mano con el proveedor real, retomables; logs enmascarados en el origen
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-06
+
+**Contexto:** La fase C8 pide medir el agente, la extracción y el informe con el modelo real, y revisar que los logs no expongan documentos ni CUIT. El tier gratuito de Gemini tiene cuotas bajas por minuto y por día, y CLAUDE.md prohíbe llamar a un LLM real desde los tests.
+
+**Opciones:**
+1. Evals dentro de `pytest` con la marca `eval`.
+2. Un script aparte (`python -m evals.run`) con caché por caso, umbrales en YAML y un `RESULTS.md` versionado.
+3. Para los logs: limpiar cada llamada a `logger` a mano, o filtrar todos los registros en un solo lugar.
+
+**Decisión:**
+- **Opción 2.** `evals/` es un paquete fuera de `testpaths`: `pytest` y CI no lo ven. Cada salida del modelo se guarda en `evals/.cache/` (fuera de git) por suite, proveedor, modelo y `PROMPT_VERSION`; si se corta por cuota (código 3), el mismo comando retoma. Los evals no escriben en la base.
+- Los números esperados del agente se resuelven al puntuar, ejecutando la tool o leyendo `config/`: el caso no copia datos que cambian todos los días. La lógica de puntaje tiene tests unitarios sin LLM (`tests/test_evals_scoring.py`).
+- El informe también tiene `PROMPT_VERSION`, para que los resultados digan qué prompt midieron.
+- **Logs:** una fábrica de registros de `logging` (`app/core/log_masking.py`, instalada en `create_app`) enmascara todo número con forma de CUIT y corta mensajes (500 caracteres) y trazas (4.000, conservando el final). SQLAlchemy se crea con `hide_parameters=True`, así los valores enviados a la base no aparecen en sus errores.
+
+**Trade-off:**
+- **Ganamos:** medir con el modelo real sin romper la regla de los tests, poder correr las suites de a partes cuando la cuota alcanza, y un filtro de logs que cubre también lo que escriban uvicorn o librerías.
+- **Resignamos:**
+  - Los evals no corren solos: si nadie los corre después de un cambio de prompt, no hay alarma.
+  - El filtro reconoce CUITs, no razones sociales. Un nombre logueado a mano sigue saliendo.
+  - Una línea de log de más de 500 caracteres se corta aunque sea útil.
+
+**Cuándo revisarla:** con un plan pago de LLM (los evals pueden pasar a correr por cada PR que toque prompts), o cuando haya datos reales (revisar también la retención en las tablas, ver `docs/RISKS.md`).

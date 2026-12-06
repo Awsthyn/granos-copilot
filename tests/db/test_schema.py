@@ -1,11 +1,14 @@
+import logging
+
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.log_masking import MaskingRecordFactory
 from app.db.models import Base
 from app.llm.telemetry import LLMCallRecord, LLMOperation
 from app.repositories.llm_calls import DbCallLogger
@@ -108,3 +111,33 @@ async def test_orm_models_match_the_migration(sessions: Sessions) -> None:
         differences = await connection.run_sync(diff)
 
     assert differences == []
+
+
+async def test_sql_error_message_does_not_include_bound_values(sessions: Sessions) -> None:
+    """Protects logs from SQL errors; rejects a DB exception whose text repeats a bound CUIT."""
+    cuit = "30-71234567-9"
+    with pytest.raises(DBAPIError) as caught:
+        async with sessions() as session:
+            await session.execute(text("SELECT CAST(:valor AS text), 1 / 0"), {"valor": cuit})
+    assert "division by zero" in str(caught.value)
+    assert cuit not in str(caught.value)
+
+
+async def test_logged_sql_error_masks_cuit_echoed_by_postgres(
+    sessions: Sessions, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Protects logs when Postgres quotes the bad value; rejects a CUIT in the logged error."""
+    cuit = "30-71234567-9"
+    previous = logging.getLogRecordFactory()
+    logging.setLogRecordFactory(MaskingRecordFactory(previous))
+    try:
+        with caplog.at_level(logging.ERROR):
+            try:
+                async with sessions() as session:
+                    await session.execute(text("SELECT CAST(:valor AS integer)"), {"valor": cuit})
+            except DBAPIError:
+                logging.getLogger("test.sql").exception("tool failed in the database")
+    finally:
+        logging.setLogRecordFactory(previous)
+    assert "invalid input" in caplog.text
+    assert cuit not in caplog.text

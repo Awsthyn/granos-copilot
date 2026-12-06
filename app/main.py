@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import Settings, get_settings
 from app.core.domain_config import DomainConfig, get_domain_config
+from app.core.log_masking import install_log_masking
 from app.db.session import create_engine, session_factory
 from app.routers import agent, brief, extractions, health, normas, usage
 
@@ -35,6 +36,7 @@ def create_app(
     Loads the domain files in `config/` first: if one lacks its source, version or page,
     this raises `DomainConfigError` and the server does not start.
     """
+    install_log_masking()
     settings = settings or get_settings()
     domain_config = domain_config or get_domain_config()
 

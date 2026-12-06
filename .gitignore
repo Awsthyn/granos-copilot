@@ -55,3 +55,6 @@ data/normas/*
 
 # Personal project guide
 04-proyecto-c-granos-copilot.md
+
+# Eval outputs cached per case so a run can resume after a quota stop
+evals/.cache/

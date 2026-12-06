@@ -246,9 +246,32 @@ def _check_grano(valor: str, evidencia: str, _campo: str) -> _Outcome:
     return _Outcome(grano)
 
 
-def _check_tipo(valor: str, evidencia: str, _campo: str) -> _Outcome:
+def catalog_tipo(valor: str) -> str | None:
+    """The catalog code for `valor`: the code itself, or the one code whose keywords the
+    model's wording contains ("Venta forward (entrega futura)" -> venta_forward). None when
+    no code or more than one matches: the field is then emptied, never guessed."""
     tipo = valor.strip()
-    if tipo not in TIPOS_OPERACION:
+    if tipo in TIPOS_OPERACION:
+        return tipo
+    text = fold(tipo)
+    matches = [code for code, words in _TIPO_KEYWORDS.items() if any(w in text for w in words)]
+    return matches[0] if len(matches) == 1 else None
+
+
+def catalog_moneda(valor: str) -> str | None:
+    """ARS or USD for `valor` ("$", "pesos", "dólares", "U$S"...); None if unclear."""
+    moneda = valor.strip().upper()
+    if moneda in MONEDAS:
+        return moneda
+    usd, ars = bool(_USD_RE.search(valor)), bool(_ARS_RE.search(valor))
+    if usd == ars:
+        return None
+    return "USD" if usd else "ARS"
+
+
+def _check_tipo(valor: str, evidencia: str, _campo: str) -> _Outcome:
+    tipo = catalog_tipo(valor)
+    if tipo is None:
         return _Outcome(None, "fuera_de_catalogo")
     if not any(word in fold(evidencia) for word in _TIPO_KEYWORDS[tipo]):
         return _Outcome(tipo, "valor_inferido", "baja")
@@ -256,8 +279,8 @@ def _check_tipo(valor: str, evidencia: str, _campo: str) -> _Outcome:
 
 
 def _check_moneda(valor: str, evidencia: str, _campo: str) -> _Outcome:
-    moneda = valor.strip().upper()
-    if moneda not in MONEDAS:
+    moneda = catalog_moneda(valor)
+    if moneda is None:
         return _Outcome(None, "fuera_de_catalogo")
     usd, ars = bool(_USD_RE.search(evidencia)), bool(_ARS_RE.search(evidencia))
     if not usd and not ars:

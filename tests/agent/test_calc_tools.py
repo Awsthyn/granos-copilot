@@ -1,12 +1,13 @@
 """calc_merma and simulate_hedge: pure code over config/, no database and no LLM."""
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
 
-from app.agent.tools.base import ToolError
+from app.agent.tools.base import ToolContext, ToolError
 from app.agent.tools.hedge import LEYENDA, SimulateHedgeInput, compute_hedge
-from app.agent.tools.merma import CalcMermaOutput, compute_merma
+from app.agent.tools.merma import CALC_MERMA, CalcMermaOutput, compute_merma
 from app.core.domain_config import get_domain_config
 
 DOMAIN = get_domain_config()
@@ -113,3 +114,31 @@ def test_simulate_hedge_below_one_contract_covers_nothing() -> None:
 
     assert (result.contratos, result.resultado_futuros_usd) == (0, Decimal("0.00"))
     assert result.toneladas_sin_cubrir == Decimal(60)
+
+
+async def test_calc_merma_without_a_lot_returns_the_standard_values() -> None:
+    """Protects norm lookups via calc_merma; rejects a model forced to invent a moisture."""
+    ctx = ToolContext(
+        readonly_sessions=None,  # pyright: ignore[reportArgumentType]
+        embedder=None,  # pyright: ignore[reportArgumentType]
+        domain=DOMAIN,
+        today=date(2026, 12, 6),
+    )
+    result = await CALC_MERMA.execute(ctx, {"grano": "trigo"})
+
+    trigo = DOMAIN.mermas.grains["trigo"]
+    assert result.tolerancia_humedad_pct == Decimal(str(trigo.receipt_tolerance.moisture_pct))
+    assert result.manipuleo_norma_pct == Decimal(str(trigo.handling_shrink.pct))
+    assert result.merma_total_pct is None
+    assert result.toneladas_netas is None
+    assert any("manipuleo" in f for f in result.fuentes)
+
+
+def test_calc_merma_without_tons_gives_percentages_only() -> None:
+    """Protects partial questions; rejects net tons invented when no gross tons were given."""
+    table = DOMAIN.mermas.grains["soja"]
+    result = compute_merma(table, "soja", Decimal("15.0"), None)
+
+    assert result.merma_total_pct == Decimal("2.55")
+    assert result.toneladas_netas is None
+    assert result.toneladas_merma is None

@@ -247,3 +247,30 @@ async def test_clean_answer_keeps_no_drafts() -> None:
     result, _, _ = await _run(fake)
 
     assert result.borradores_descartados == []
+
+
+async def test_hedge_answer_restates_the_inputs_it_used_before_the_legend() -> None:
+    """Protects visible scenario inputs; rejects a misread price hidden behind correct math."""
+    hedge = {
+        "grano": "maiz",
+        "toneladas": 350,
+        "precio_futuro_entrada": 190,
+        "precio_futuro_salida": 200,
+        "precio_disponible_salida": 195,
+        "base_esperada": -5,
+    }
+    fake = FakeProvider(
+        tool_responses=[
+            _call("simulate_hedge", hedge),
+            LLMResponse(f"El resultado de futuros es -3.000 USD. {LEYENDA}"),
+        ]
+    )
+
+    result, _, _ = await _run(fake, pregunta="Cobertura de 350 t de maíz")
+
+    assert result.texto.endswith(LEYENDA)
+    assert result.texto.count(LEYENDA) == 1
+    assert (
+        "Valores usados en el escenario: 350 t de maiz, futuro de entrada 190 USD/t, "
+        "futuro de salida 200 USD/t, disponible al salir 195 USD/t, base esperada -5 USD/t."
+    ) in result.texto

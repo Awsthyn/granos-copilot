@@ -26,6 +26,9 @@ from app.services.brief_text import (
 )
 from app.services.market_snapshot import MarketSnapshot, PricePoint, build_snapshot
 
+# Bump on any change to SYSTEM_PROMPT, snapshot_prompt or _retry_prompt: evals report it.
+PROMPT_VERSION = "brief-2026-12-06.1"
+
 MAX_LLM_ATTEMPTS = 2  # first try + one retry with the guardrail's issues
 
 TIPO_LABEL = {"pizarra": "Pizarra", "futuro": "Futuros"}

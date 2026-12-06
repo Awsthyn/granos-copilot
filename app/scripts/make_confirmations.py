@@ -779,6 +779,12 @@ def write_pdf(caso: Caso, path: Path) -> None:
 
 
 def label(caso: Caso) -> dict[str, object]:
+    """Expected extraction. Without a price the document writes no currency ("a fijar"), so the
+    expected currency is null and the review must flag it: the currency is never assumed."""
+    sin_moneda = caso.precio is None
+    alertas = list(caso.alertas_esperadas)
+    if sin_moneda and "falta_dato:moneda" not in alertas:
+        alertas.append("falta_dato:moneda")
     return {
         "archivo": caso.archivo,
         "origen": caso.origen,
@@ -790,13 +796,13 @@ def label(caso: Caso) -> dict[str, object]:
             "tipo_operacion": caso.tipo,
             "toneladas": f"{caso.toneladas:f}",
             "precio": None if caso.precio is None else f"{caso.precio:f}",
-            "moneda": caso.moneda,
+            "moneda": None if sin_moneda else caso.moneda,
             "fecha_cierre": caso.fecha_cierre.isoformat(),
             "entrega_desde": caso.entrega_desde.isoformat(),
             "entrega_hasta": caso.entrega_hasta.isoformat(),
         },
         "casos": list(caso.casos),
-        "alertas_esperadas": list(caso.alertas_esperadas),
+        "alertas_esperadas": alertas,
     }
 
 

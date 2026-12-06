@@ -39,6 +39,25 @@ class SimulateHedgeInput(ToolInput):
     )
 
 
+def _plain(value: float) -> str:
+    """15.0 -> '15', -5.5 -> '-5,5': the user's own number, written back as they would."""
+    text = format(Decimal(str(value)).normalize(), "f")
+    return text.replace(".", ",")
+
+
+def scenario_inputs(args: SimulateHedgeInput) -> str:
+    """The prices the scenario actually used, appended by code so a misread input is visible."""
+    parts = [
+        f"{_plain(args.toneladas)} t de {args.grano}",
+        f"futuro de entrada {_plain(args.precio_futuro_entrada)} USD/t",
+        f"futuro de salida {_plain(args.precio_futuro_salida)} USD/t",
+        f"disponible al salir {_plain(args.precio_disponible_salida)} USD/t",
+    ]
+    if args.base_esperada is not None:
+        parts.append(f"base esperada {_plain(args.base_esperada)} USD/t")
+    return "Valores usados en el escenario: " + ", ".join(parts) + "."
+
+
 class SimulateHedgeOutput(ToolOutput):
     grano: str
     moneda: str

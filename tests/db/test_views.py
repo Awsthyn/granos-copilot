@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.repositories import market as market_repo
 from tests.db.factories import add_operacion, add_precio, add_productor
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -93,3 +94,29 @@ async def test_variacion_compares_with_previous_available_day(sessions: Sessions
         ("soja", date(2026, 11, 27), date(2026, 11, 26), Decimal(20000), Decimal("4.00")),
         ("soja", date(2026, 11, 30), date(2026, 11, 27), Decimal(-13000), Decimal("-2.50")),
     ]
+
+
+async def test_prices_as_of_replays_a_past_day(sessions: Sessions) -> None:
+    """Protects the brief evals' replay; rejects rows dated after as_of or a wrong previous day."""
+    async with sessions.begin() as session:
+        for fecha, precio in ((date(2026, 12, 1), 560000), (date(2026, 12, 2), 570000)):
+            await add_precio(session, fecha=fecha, precio=precio)
+        await add_precio(session, fecha=date(2026, 12, 3), precio=575000)
+        await add_precio(
+            session,
+            fecha=date(2026, 12, 3),
+            precio=345,
+            tipo="futuro",
+            posicion="MAY27",
+            moneda="USD",
+        )
+
+    async with sessions() as session:
+        past = await market_repo.prices_as_of(session, date(2026, 12, 2))
+        today = await market_repo.prices_as_of(session, date(2026, 12, 31))
+        latest = await market_repo.latest_prices(session)
+
+    assert [(r.tipo, r.fecha, r.precio, r.fecha_anterior, r.variacion_abs) for r in past] == [
+        ("pizarra", date(2026, 12, 2), Decimal(570000), date(2026, 12, 1), Decimal(10000)),
+    ]
+    assert today == latest
