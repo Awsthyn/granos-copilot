@@ -11,6 +11,7 @@ from app.agent.tools.base import AgentTool, ToolContext, ToolError, ToolInput, T
 from app.db.session import read_only_session
 from app.repositories import agent_data as repo
 from app.services.normas_search import search_normas as run_search
+from app.services.productor_match import resolve_candidates
 
 Grano = Literal["soja", "maiz", "trigo", "girasol"]
 
@@ -145,23 +146,6 @@ def _candidato(c: repo.ProductorCandidate) -> Candidato:
     return Candidato(
         id=c.id, razon_social=c.razon_social, localidad=c.localidad, provincia=c.provincia
     )
-
-
-def resolve_candidates(
-    candidates: list[repo.ProductorCandidate],
-) -> repo.ProductorCandidate | None:
-    """The one producer the name designates, or None when it is not unequivocal.
-
-    An exact name wins; otherwise a single producer whose name contains the text. Fuzzy
-    (trigram) matches are never chosen: a typo could point at another producer.
-    """
-    exact = [c for c in candidates if c.match == "exacta"]
-    if len(exact) == 1:
-        return exact[0]
-    if exact:
-        return None
-    contains = [c for c in candidates if c.match == "contiene"]
-    return contains[0] if len(contains) == 1 else None
 
 
 async def get_position(ctx: ToolContext, args: GetPositionInput) -> GetPositionOutput:

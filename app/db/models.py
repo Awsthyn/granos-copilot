@@ -129,7 +129,8 @@ class Operacion(Base):
     fecha_entrega_hasta: Mapped[date] = mapped_column(Date)
     estado: Mapped[str] = mapped_column(String(12))
     origen: Mapped[str] = mapped_column(String(12))
-    # Links to the P3 extraction that produced the row; the extractions table arrives in P3.
+    # The P3 extraction that produced the row (extracciones.operacion_id points back; no FK
+    # here to avoid a cycle between the two tables).
     extraccion_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
 
@@ -300,3 +301,51 @@ class AgentRateLimit(Base):
     client_key: Mapped[str] = mapped_column(String(64))
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     hits: Mapped[int] = mapped_column(Integer)
+
+
+ORIGENES_EXTRACCION = ("pdf", "mail")
+ESTADOS_EXTRACCION = ("pendiente_revision", "aprobada", "rechazada")
+
+
+class Extraccion(Base):
+    """One P3 document: its text, what the model extracted, and the human review."""
+
+    __tablename__ = "extracciones"
+    __table_args__ = (
+        CheckConstraint(_in("origen", ORIGENES_EXTRACCION), name="ck_extracciones_origen"),
+        CheckConstraint(_in("estado", ESTADOS_EXTRACCION), name="ck_extracciones_estado"),
+        Index("ix_extracciones_estado", "estado", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    origen: Mapped[str] = mapped_column(String(4))
+    archivo_nombre: Mapped[str | None] = mapped_column(String(200))
+    texto_fuente: Mapped[str] = mapped_column(Text)
+    resultado_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    estado: Mapped[str] = mapped_column(String(20))
+    revisado_por: Mapped[str | None] = mapped_column(String(120))
+    revisado_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    motivo_rechazo: Mapped[str | None] = mapped_column(Text)
+    operacion_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operaciones.id"))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(80))
+
+
+class ExtraccionCorreccion(Base):
+    """Extracted vs. approved value of one field: equal values count as a correct field."""
+
+    __tablename__ = "extraccion_correcciones"
+    __table_args__ = (
+        UniqueConstraint("extraccion_id", "campo", name="uq_extraccion_correcciones_campo"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    extraccion_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("extracciones.id", ondelete="CASCADE")
+    )
+    campo: Mapped[str] = mapped_column(String(30))
+    valor_extraido: Mapped[str | None] = mapped_column(Text)
+    valor_final: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

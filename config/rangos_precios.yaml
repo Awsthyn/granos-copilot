@@ -1,5 +1,7 @@
-# Plausible price ranges per grain and currency, used ONLY by the data-quality check
-# (`python -m app.ingest check`) to flag prices that are probably load or source errors.
+# Plausible price ranges per grain and currency. Used by the data-quality check
+# (`python -m app.ingest check`) to flag prices that are probably load or source errors, and
+# by P3 extraction (ADR-012) to flag an extracted price for review. Both only flag: nothing is
+# rejected or corrected automatically.
 #
 # These are NOT official values or market limits: they are an operational criterion of the
 # scenario ("supuesto del escenario"), derived from observed public prices as follows:

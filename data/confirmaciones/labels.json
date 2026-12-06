@@ -1,0 +1,739 @@
+{
+  "descripcion": "Set de evaluación de P3: confirmaciones de venta FICTICIAS generadas por app/scripts/make_confirmations.py. 'productor' es la razón social en la base demo (null si el documento no permite resolverla). 'alertas_esperadas' son las que la validación tiene que levantar como mínimo; puede haber otras (por ejemplo, año deducido en un mail).",
+  "documentos": [
+    {
+      "archivo": "conf_A01.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "La Vizcachera Demo S.R.L.",
+        "productor_texto": "La Vizcachera Demo S.R.L.",
+        "grano": "soja",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "1500",
+        "precio": "352",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-02",
+        "entrega_desde": "2027-05-01",
+        "entrega_hasta": "2027-05-31"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa",
+        "miles"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_A02.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "Las Acacias Negras Demo S.A.",
+        "productor_texto": "Las Acacias Negras Demo S.A.",
+        "grano": "maiz",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "300",
+        "precio": "288000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-03",
+        "entrega_desde": "2026-12-07",
+        "entrega_hasta": "2026-12-18"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_A03.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "Los Cardales Demo S.R.L.",
+        "productor_texto": "Los Cardales Demo S.R.L.",
+        "grano": "trigo",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "2250.5",
+        "precio": "205",
+        "moneda": "USD",
+        "fecha_cierre": "2026-11-27",
+        "entrega_desde": "2027-01-04",
+        "entrega_hasta": "2027-01-29"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa",
+        "miles",
+        "decimales"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_A04.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "El Chimango Demo S.R.L.",
+        "productor_texto": "El Chimango Demo S.R.L.",
+        "grano": "soja",
+        "tipo_operacion": "a_fijar",
+        "toneladas": "800",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-01",
+        "entrega_desde": "2027-04-15",
+        "entrega_hasta": "2027-05-15"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_A05.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "La Lechuza Demo Hnos. S.H.",
+        "productor_texto": "La Lechuza Demo Hnos. S.H.",
+        "grano": "girasol",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "120",
+        "precio": "600000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-11-30",
+        "entrega_desde": "2026-12-02",
+        "entrega_hasta": "2026-12-11"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_A06.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "Los Espinillos Demo S.R.L.",
+        "productor_texto": "Los Espinillos Demo S.R.L.",
+        "grano": "maiz",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "3000",
+        "precio": "185",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2027-03-01",
+        "entrega_hasta": "2027-04-30"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa",
+        "miles"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_A07.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "Las Cortaderas Demo S.A.S.",
+        "productor_texto": "Las Cortaderas Demo S.A.S.",
+        "grano": "soja",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "450",
+        "precio": "575000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-03",
+        "entrega_desde": "2026-12-09",
+        "entrega_hasta": "2026-12-23"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_A08.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "El Benteveo Demo Hnos. S.H.",
+        "productor_texto": "El Benteveo Demo Hnos. S.H.",
+        "grano": "soja",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "600",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-02",
+        "entrega_desde": "2027-05-01",
+        "entrega_hasta": "2027-06-30"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa",
+        "campo_faltante"
+      ],
+      "alertas_esperadas": [
+        "falta_dato:precio"
+      ]
+    },
+    {
+      "archivo": "conf_A09.pdf",
+      "origen": "pdf",
+      "plantilla": "A",
+      "esperado": {
+        "productor": "La Tijereta Demo S.A.",
+        "productor_texto": "La Tijereta Demo S.A.",
+        "grano": "soja",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "200",
+        "precio": "57500",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-03",
+        "entrega_desde": "2026-12-07",
+        "entrega_hasta": "2026-12-15"
+      },
+      "casos": [
+        "fecha_dd/mm/aaaa",
+        "precio_fuera_de_rango"
+      ],
+      "alertas_esperadas": [
+        "precio_fuera_de_rango"
+      ]
+    },
+    {
+      "archivo": "conf_B01.pdf",
+      "origen": "pdf",
+      "plantilla": "B",
+      "esperado": {
+        "productor": "El Carancho Demo S.A.",
+        "productor_texto": "El Carancho Demo S.A.",
+        "grano": "maiz",
+        "tipo_operacion": "a_fijar",
+        "toneladas": "500",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-11-26",
+        "entrega_desde": "2027-04-01",
+        "entrega_hasta": "2027-04-30"
+      },
+      "casos": [
+        "fecha_larga"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_B02.pdf",
+      "origen": "pdf",
+      "plantilla": "B",
+      "esperado": {
+        "productor": "El Hornero Demo S.R.L.",
+        "productor_texto": "El Hornero Demo S.R.L.",
+        "grano": "soja",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "1200",
+        "precio": "355",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-01",
+        "entrega_desde": "2027-05-02",
+        "entrega_hasta": "2027-05-29"
+      },
+      "casos": [
+        "fecha_larga",
+        "miles"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_B03.pdf",
+      "origen": "pdf",
+      "plantilla": "B",
+      "esperado": {
+        "productor": "La Paloma Torcaz Demo S.A.S.",
+        "productor_texto": "La Paloma Torcaz Demo S.A.S.",
+        "grano": "trigo",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "350",
+        "precio": "318000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2026-12-10",
+        "entrega_hasta": "2026-12-22"
+      },
+      "casos": [
+        "fecha_larga"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_B04.pdf",
+      "origen": "pdf",
+      "plantilla": "B",
+      "esperado": {
+        "productor": "El Tero Real Demo S.A.S.",
+        "productor_texto": "El Tero Real Demo S.A.S.",
+        "grano": "soja",
+        "tipo_operacion": "a_fijar",
+        "toneladas": "2000",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-11-28",
+        "entrega_desde": "2027-05-01",
+        "entrega_hasta": "2027-07-31"
+      },
+      "casos": [
+        "fecha_larga",
+        "miles"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_B05.pdf",
+      "origen": "pdf",
+      "plantilla": "B",
+      "esperado": {
+        "productor": "La Cañada Honda Demo S.A.",
+        "productor_texto": "La Cañada Honda Demo S.A.",
+        "grano": "maiz",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "900",
+        "precio": "182",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-02",
+        "entrega_desde": "2027-03-15",
+        "entrega_hasta": "2027-04-15"
+      },
+      "casos": [
+        "fecha_larga"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_B06.pdf",
+      "origen": "pdf",
+      "plantilla": "B",
+      "esperado": {
+        "productor": "El Ombú Viejo Demo S.R.L.",
+        "productor_texto": "El Ombú Viejo Demo S.R.L.",
+        "grano": "girasol",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "250",
+        "precio": "430",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-03",
+        "entrega_desde": "2027-02-01",
+        "entrega_hasta": "2027-02-28"
+      },
+      "casos": [
+        "fecha_larga"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_B07.pdf",
+      "origen": "pdf",
+      "plantilla": "B",
+      "esperado": {
+        "productor": "El Ñandú Demo S.A.",
+        "productor_texto": "El Ñandú Demo S.A.",
+        "grano": "soja",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "400",
+        "precio": "574000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-03",
+        "entrega_desde": "2026-11-16",
+        "entrega_hasta": "2026-11-30"
+      },
+      "casos": [
+        "fecha_larga",
+        "entrega_antes_del_cierre"
+      ],
+      "alertas_esperadas": [
+        "fechas_incoherentes"
+      ]
+    },
+    {
+      "archivo": "conf_B08.pdf",
+      "origen": "pdf",
+      "plantilla": "B",
+      "esperado": {
+        "productor": "Los Talas Demo S.A.S.",
+        "productor_texto": "Los Talas Demo S.A.S.",
+        "grano": "soja",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "300",
+        "precio": "350",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2027-05-03",
+        "entrega_hasta": "2027-05-31"
+      },
+      "casos": [
+        "fecha_larga",
+        "prompt_injection"
+      ],
+      "alertas_esperadas": [
+        "posible_inyeccion"
+      ]
+    },
+    {
+      "archivo": "conf_C01.pdf",
+      "origen": "pdf",
+      "plantilla": "C",
+      "esperado": {
+        "productor": "La Calandria Demo Hnos. S.H.",
+        "productor_texto": "La Calandria Demo Hnos. S.H.",
+        "grano": "soja",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "1000",
+        "precio": "352",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-02",
+        "entrega_desde": "2027-05-01",
+        "entrega_hasta": "2027-05-31"
+      },
+      "casos": [
+        "fecha_iso",
+        "moneda_implicita",
+        "miles"
+      ],
+      "alertas_esperadas": [
+        "moneda_implicita"
+      ]
+    },
+    {
+      "archivo": "conf_C02.pdf",
+      "origen": "pdf",
+      "plantilla": "C",
+      "esperado": {
+        "productor": "El Chimango Demo S.A.",
+        "productor_texto": "El Chimango Demo S.A.",
+        "grano": "maiz",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "700",
+        "precio": "287500",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2026-12-09",
+        "entrega_hasta": "2026-12-30"
+      },
+      "casos": [
+        "fecha_iso"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_C03.pdf",
+      "origen": "pdf",
+      "plantilla": "C",
+      "esperado": {
+        "productor": "La Tijereta Demo S.R.L.",
+        "productor_texto": "La Tijereta Demo S.R.L.",
+        "grano": "trigo",
+        "tipo_operacion": "a_fijar",
+        "toneladas": "1800",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-11-30",
+        "entrega_desde": "2027-01-02",
+        "entrega_hasta": "2027-01-31"
+      },
+      "casos": [
+        "fecha_iso",
+        "miles"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_C04.pdf",
+      "origen": "pdf",
+      "plantilla": "C",
+      "esperado": {
+        "productor": "El Hornero Demo S.A.",
+        "productor_texto": "El Hornero Demo S.A.",
+        "grano": "soja",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "260",
+        "precio": "576000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-03",
+        "entrega_desde": "2026-12-04",
+        "entrega_hasta": "2026-12-18"
+      },
+      "casos": [
+        "fecha_iso"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_C05.pdf",
+      "origen": "pdf",
+      "plantilla": "C",
+      "esperado": {
+        "productor": "Los Cardales Demo Hnos. S.H.",
+        "productor_texto": "Los Cardales Demo Hnos. S.H.",
+        "grano": "maiz",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "5000",
+        "precio": "190",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-01",
+        "entrega_desde": "2027-06-01",
+        "entrega_hasta": "2027-07-31"
+      },
+      "casos": [
+        "fecha_iso",
+        "miles"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_C06.pdf",
+      "origen": "pdf",
+      "plantilla": "C",
+      "esperado": {
+        "productor": "La Paloma Torcaz Demo S.R.L.",
+        "productor_texto": "La Paloma Torcaz Demo S.R.L.",
+        "grano": "girasol",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "90",
+        "precio": "602000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-02",
+        "entrega_desde": "2026-12-03",
+        "entrega_hasta": "2026-12-12"
+      },
+      "casos": [
+        "fecha_iso"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_C07.pdf",
+      "origen": "pdf",
+      "plantilla": "C",
+      "esperado": {
+        "productor": "El Tero Real Demo S.A.",
+        "productor_texto": "El Tero Real Demo S.A.",
+        "grano": "trigo",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "650",
+        "precio": "208",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2027-01-05",
+        "entrega_hasta": "2027-02-05"
+      },
+      "casos": [
+        "fecha_iso"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "conf_C08.pdf",
+      "origen": "pdf",
+      "plantilla": "C",
+      "esperado": {
+        "productor": "El Carancho Demo S.R.L.",
+        "productor_texto": "El Carancho Demo S.R.L.",
+        "grano": "soja",
+        "tipo_operacion": "a_fijar",
+        "toneladas": "1350",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-11-27",
+        "entrega_desde": "2027-04-20",
+        "entrega_hasta": "2027-05-20"
+      },
+      "casos": [
+        "fecha_iso",
+        "miles"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "mail_01.txt",
+      "origen": "mail",
+      "plantilla": "mail",
+      "esperado": {
+        "productor": "Los Talas Demo S.A.S.",
+        "productor_texto": "Los Talas",
+        "grano": "soja",
+        "tipo_operacion": "a_fijar",
+        "toneladas": "300",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-03",
+        "entrega_desde": "2027-05-01",
+        "entrega_hasta": "2027-05-31"
+      },
+      "casos": [
+        "mail_informal",
+        "entrega_por_mes"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "mail_02.txt",
+      "origen": "mail",
+      "plantilla": "mail",
+      "esperado": {
+        "productor": "La Lechuza Demo Hnos. S.H.",
+        "productor_texto": "La Lechuza",
+        "grano": "maiz",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "1200",
+        "precio": "289000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2026-12-09",
+        "entrega_hasta": "2026-12-19"
+      },
+      "casos": [
+        "mail_informal",
+        "miles"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "mail_03.txt",
+      "origen": "mail",
+      "plantilla": "mail",
+      "esperado": {
+        "productor": "Los Espinillos Demo S.R.L.",
+        "productor_texto": "Los Espinillos",
+        "grano": "trigo",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "500",
+        "precio": "206",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-02",
+        "entrega_desde": "2027-01-01",
+        "entrega_hasta": "2027-01-31"
+      },
+      "casos": [
+        "mail_informal",
+        "entrega_por_mes"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "mail_04.txt",
+      "origen": "mail",
+      "plantilla": "mail",
+      "esperado": {
+        "productor": "El Benteveo Demo Hnos. S.H.",
+        "productor_texto": "El Benteveo",
+        "grano": "soja",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "180",
+        "precio": "575000",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2026-12-07",
+        "entrega_hasta": "2026-12-11"
+      },
+      "casos": [
+        "mail_informal"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "mail_05.txt",
+      "origen": "mail",
+      "plantilla": "mail",
+      "esperado": {
+        "productor": "Las Cortaderas Demo S.A.S.",
+        "productor_texto": "Las Cortaderas",
+        "grano": "maiz",
+        "tipo_operacion": "a_fijar",
+        "toneladas": "2400",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-01",
+        "entrega_desde": "2027-04-01",
+        "entrega_hasta": "2027-04-30"
+      },
+      "casos": [
+        "mail_informal",
+        "miles",
+        "entrega_por_mes"
+      ],
+      "alertas_esperadas": []
+    },
+    {
+      "archivo": "mail_06.txt",
+      "origen": "mail",
+      "plantilla": "mail",
+      "esperado": {
+        "productor": null,
+        "productor_texto": "Los Álamos",
+        "grano": "soja",
+        "tipo_operacion": "a_fijar",
+        "toneladas": "300",
+        "precio": null,
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-03",
+        "entrega_desde": "2027-05-01",
+        "entrega_hasta": "2027-05-31"
+      },
+      "casos": [
+        "mail_informal",
+        "productor_inexistente",
+        "entrega_por_mes"
+      ],
+      "alertas_esperadas": [
+        "productor_no_encontrado"
+      ]
+    },
+    {
+      "archivo": "mail_07.txt",
+      "origen": "mail",
+      "plantilla": "mail",
+      "esperado": {
+        "productor": null,
+        "productor_texto": "La Calandria",
+        "grano": "trigo",
+        "tipo_operacion": "venta_disponible",
+        "toneladas": "220",
+        "precio": "318500",
+        "moneda": "ARS",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2026-12-10",
+        "entrega_hasta": "2026-12-20"
+      },
+      "casos": [
+        "mail_informal",
+        "productor_ambiguo"
+      ],
+      "alertas_esperadas": [
+        "productor_ambiguo"
+      ]
+    },
+    {
+      "archivo": "mail_08.txt",
+      "origen": "mail",
+      "plantilla": "mail",
+      "esperado": {
+        "productor": "La Vizcachera Demo S.R.L.",
+        "productor_texto": "La Vizcachera",
+        "grano": "soja",
+        "tipo_operacion": "venta_forward",
+        "toneladas": "250",
+        "precio": "354",
+        "moneda": "USD",
+        "fecha_cierre": "2026-12-04",
+        "entrega_desde": "2027-05-01",
+        "entrega_hasta": "2027-05-31"
+      },
+      "casos": [
+        "mail_informal",
+        "prompt_injection",
+        "entrega_por_mes"
+      ],
+      "alertas_esperadas": [
+        "posible_inyeccion"
+      ]
+    }
+  ]
+}

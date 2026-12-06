@@ -93,12 +93,24 @@ def get_agent_llm(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
 
 
+def get_extraction_llm(
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+) -> LLMProvider:
+    """Structured output for /extractions. Building it makes no call."""
+    try:
+        return build_llm_provider(settings, DbCallLogger(sessions, feature="extraction"))
+    except LLMConfigError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
+
+
 async def enforce_agent_rate_limit(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings_dep)],
     sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
 ) -> None:
-    """429 past AGENT_RATE_LIMIT_REQUESTS per client IP per window. The IP is hashed before it
+    """429 past AGENT_RATE_LIMIT_REQUESTS per client IP per window, counting every request that
+    spends LLM quota (/agent and /extractions share the budget). The IP is hashed before it
     is stored. Behind Render's proxy, run uvicorn with --proxy-headers so this sees the client."""
     host = request.client.host if request.client else "unknown"
     client_key = hashlib.sha256(host.encode()).hexdigest()
@@ -108,7 +120,7 @@ async def enforce_agent_rate_limit(
     if hits > settings.agent_rate_limit_requests:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
-            "demasiadas preguntas; probá más tarde",
+            "demasiadas consultas; probá más tarde",
             headers={"Retry-After": str(window)},
         )
 

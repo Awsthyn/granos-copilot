@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.config import Settings, get_settings
 from app.core.domain_config import DomainConfig, get_domain_config
 from app.db.session import create_engine, session_factory
-from app.routers import agent, brief, health, normas
+from app.routers import agent, brief, extractions, health, normas
 
 DESCRIPTION = """
 AI copilot for the trading desk of a **fictional** Argentine grain brokerage.
@@ -80,6 +80,7 @@ def create_app(
     app.include_router(brief.router)
     app.include_router(normas.router)
     app.include_router(agent.router)
+    app.include_router(extractions.router)
     return app
 
 

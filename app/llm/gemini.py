@@ -3,7 +3,7 @@
 import math
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from typing import Any
+from typing import Any, cast
 
 import httpx2
 from google import genai
@@ -347,8 +347,10 @@ class GeminiProvider:
             batch = list(texts[start : start + EMBED_BATCH_SIZE])
 
             async def call(batch: list[str] = batch) -> types.EmbedContentResponse:
-                return await self._client.aio.models.embed_content(  # pyright: ignore[reportUnknownMemberType]  # SDK union includes PIL.Image (not installed)
-                    model=self._embed_model, contents=batch, config=config
+                # list[str] is valid input; the SDK's invariant list union just does not say so.
+                contents = cast(types.ContentListUnion, batch)
+                return await self._client.aio.models.embed_content(  # pyright: ignore[reportUnknownMemberType]
+                    model=self._embed_model, contents=contents, config=config
                 )
 
             response = await with_retries(lambda call=call: _translate_errors(call))
