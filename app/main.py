@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.config import Settings, get_settings
 from app.core.domain_config import DomainConfig, get_domain_config
 from app.db.session import create_engine, session_factory
-from app.routers import brief, health
+from app.routers import brief, health, normas
 
 DESCRIPTION = """
 AI copilot for the trading desk of a **fictional** Argentine grain brokerage.
@@ -70,6 +70,7 @@ def create_app(
     app.state.sessions = session_factory(engine) if engine is not None else None
     app.include_router(health.router)
     app.include_router(brief.router)
+    app.include_router(normas.router)
     return app
 
 

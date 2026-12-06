@@ -53,6 +53,17 @@ def get_brief_llm_factory(
     return factory
 
 
+def get_rag_llm(
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+) -> LLMProvider:
+    """Chat + embeddings for /normas. Building it makes no call; 503 if keys are missing."""
+    try:
+        return build_llm_provider(settings, DbCallLogger(sessions, feature="rag"))
+    except LLMConfigError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
+
+
 def require_brief_token(
     settings: Annotated[Settings, Depends(get_settings_dep)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],

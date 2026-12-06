@@ -1,6 +1,7 @@
 """Ingestion commands: each loads one source idempotently (upsert) and reports counts."""
 
 import asyncio
+import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -12,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.domain_config import RangosConfig
-from app.ingest import a3
+from app.ingest import a3, normas
 from app.ingest.demo import DEFAULT_SEED, generate
 from app.ingest.estimaciones import iter_estimaciones
 from app.ingest.precios import (
@@ -25,7 +26,10 @@ from app.ingest.precios import (
     read_precios_csv,
     write_precios_csv,
 )
+from app.llm.base import Embedder, EmbedTask
+from app.llm.errors import QuotaExceededError
 from app.repositories import ingest as repo
+from app.repositories import normas as normas_repo
 from app.repositories.data_quality import CheckResult, run_checks
 
 GRANOSAR_BASE_URL = "https://granosar.lfcaucino.workers.dev/api/v1"
@@ -185,4 +189,95 @@ def format_futures(capture: FuturesCapture) -> str:
     if capture.dispo_vs_pizarra:
         lines.append("Control DISPO vs pizarra (informativo):")
         lines += [f"  {line}" for line in capture.dispo_vs_pizarra]
+    return "\n".join(lines)
+
+
+EMBED_BATCH = 50  # chunks per embed call and per commit: a quota stop loses at most one batch
+
+
+@dataclass(frozen=True, slots=True)
+class NormasLoad:
+    archivos: int
+    nuevos: int
+    rechunkeados: int
+    embebidos: int
+    counts: normas_repo.NormasCounts
+    cuota_agotada: bool
+
+
+def _read_pdf(path: Path) -> tuple[str, list[normas.ChunkDraft]]:
+    pages = normas.extract_pages(path)
+    sha256 = hashlib.sha256("\f".join(pages).encode("utf-8")).hexdigest()
+    return sha256, normas.chunk_pages(pages)
+
+
+async def load_normas(
+    sessions: async_sessionmaker[AsyncSession],
+    embedder: Embedder,
+    directory: Path,
+    batch_size: int = EMBED_BATCH,
+) -> NormasLoad:
+    """Chunk every PDF in `directory` (metadata from FUENTES.md) and embed pending chunks.
+
+    Idempotent: an unchanged PDF keeps its chunks and embeddings. Resumable: only chunks with
+    a NULL embedding are sent, one committed batch at a time, so a quota stop can be re-run.
+    """
+    fuentes = await asyncio.to_thread(normas.parse_fuentes, directory / "FUENTES.md")
+    pdfs = await asyncio.to_thread(lambda: sorted(directory.glob("*.pdf")))
+    sin_fuente = [pdf.name for pdf in pdfs if pdf.name not in fuentes]
+    sin_pdf = sorted(set(fuentes) - {pdf.name for pdf in pdfs})
+    if sin_fuente or sin_pdf:
+        raise normas.FuentesError(
+            f"FUENTES.md and {directory} disagree: PDFs without metadata {sin_fuente}, "
+            f"metadata without PDF {sin_pdf}"
+        )
+
+    nuevos = rechunkeados = 0
+    for pdf in pdfs:
+        sha256, drafts = await asyncio.to_thread(_read_pdf, pdf)
+        async with sessions.begin() as session:
+            sync = await normas_repo.sync_documento(session, fuentes[pdf.name], sha256)
+            if sync.rechunk:
+                await normas_repo.insert_chunks(session, sync.documento_id, drafts)
+        nuevos += sync.created
+        rechunkeados += sync.rechunk and not sync.created
+
+    embebidos = 0
+    cuota_agotada = False
+    while True:
+        async with sessions() as session:
+            pending = await normas_repo.pending_embeddings(session, batch_size)
+        if not pending:
+            break
+        texts = [normas.embedding_text(c.titulo_documento, c.seccion, c.texto) for c in pending]
+        try:
+            vectors = await embedder.embed(texts, EmbedTask.DOCUMENT)
+        except QuotaExceededError:
+            cuota_agotada = True
+            break
+        async with sessions.begin() as session:
+            await normas_repo.set_embeddings(
+                session, [(c.id, v) for c, v in zip(pending, vectors, strict=True)]
+            )
+        embebidos += len(pending)
+
+    async with sessions() as session:
+        totals = await normas_repo.counts(session)
+    return NormasLoad(len(pdfs), nuevos, rechunkeados, embebidos, totals, cuota_agotada)
+
+
+def format_normas(load: NormasLoad) -> str:
+    c = load.counts
+    lines = [
+        f"normas: {load.archivos} PDF leídos ({load.nuevos} nuevos, "
+        f"{load.rechunkeados} con texto cambiado y re-chunkeados), "
+        f"{load.embebidos} embeddings nuevos en esta corrida",
+        f"en la base: {c.documentos} documentos, {c.chunks} chunks "
+        f"({c.tablas} marcados como tabla), {c.con_embedding} con embedding",
+    ]
+    if load.cuota_agotada:
+        lines.append(
+            f"CUOTA AGOTADA: faltan {c.chunks - c.con_embedding} embeddings. "
+            "Volvé a correr el mismo comando más tarde: retoma desde los pendientes."
+        )
     return "\n".join(lines)

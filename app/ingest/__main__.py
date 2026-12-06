@@ -7,8 +7,10 @@ Commands (all idempotent):
     futuros-a3                  today's A3 futures settlement prices (run after the close)
     demo [--seed N]             fictitious producers and sales
     check                       data-quality checks; exit code 1 if any fails
+    normas [DIR]                regulation PDFs -> chunks + embeddings (default data/normas/);
+                                resumable: exit code 3 if the embedding quota ran out
 
-Uses DATABASE_URL (pooled) from the environment / .env.
+Uses DATABASE_URL (pooled) from the environment / .env; `normas` also needs GEMINI_API_KEY.
 """
 
 import argparse
@@ -27,9 +29,15 @@ from app.ingest import commands
 from app.ingest.a3 import A3Error
 from app.ingest.demo import DEFAULT_SEED
 from app.ingest.estimaciones import DEFAULT_CSV
+from app.ingest.normas import FuentesError
 from app.ingest.precios import PriceFileError
+from app.llm.errors import LLMConfigError
+from app.llm.factory import build_embedder
+from app.repositories.llm_calls import DbCallLogger
 
 DEFAULT_PRECIOS_CSV = Path("data/precios.csv")
+DEFAULT_NORMAS_DIR = Path("data/normas")
+EXIT_QUOTA = 3
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -50,6 +58,8 @@ def _parser() -> argparse.ArgumentParser:
     demo = sub.add_parser("demo", help="fictitious producers and sales")
     demo.add_argument("--seed", type=int, default=DEFAULT_SEED)
     sub.add_parser("check", help="data-quality checks")
+    normas = sub.add_parser("normas", help="regulation PDFs -> chunks + embeddings (RAG)")
+    normas.add_argument("directory", type=Path, nargs="?", default=DEFAULT_NORMAS_DIR)
     return parser
 
 
@@ -83,6 +93,11 @@ async def _run(args: argparse.Namespace, settings: Settings) -> int:
                 print(await commands.load_demo(sessions, args.seed))
             case "futuros-a3":
                 print(commands.format_futures(await commands.capture_futures(sessions, settings)))
+            case "normas":
+                embedder = build_embedder(settings, DbCallLogger(sessions, feature="rag"))
+                load = await commands.load_normas(sessions, embedder, args.directory)
+                print(commands.format_normas(load))
+                return EXIT_QUOTA if load.cuota_agotada else 0
             case "check":
                 results = await commands.run_quality_checks(sessions, load_rangos())
                 print(commands.format_checks(results))
@@ -101,7 +116,14 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return asyncio.run(_run(args, get_settings()))
-    except (DomainConfigError, PriceFileError, A3Error, FileNotFoundError) as exc:
+    except (
+        DomainConfigError,
+        PriceFileError,
+        A3Error,
+        FuentesError,
+        LLMConfigError,
+        FileNotFoundError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

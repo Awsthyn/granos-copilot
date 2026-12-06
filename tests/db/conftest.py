@@ -22,7 +22,10 @@ from app.db.session import create_engine, session_factory
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEST_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:54329/granos_test"
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or DEFAULT_TEST_DATABASE_URL
-DATA_TABLES = "precios, operaciones, productores, estimaciones_agricolas, llm_calls, briefs"
+DATA_TABLES = (
+    "precios, operaciones, productores, estimaciones_agricolas, llm_calls, briefs, "
+    "documentos, chunks"
+)
 
 
 def _assert_disposable(url: str) -> None:

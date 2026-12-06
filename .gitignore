@@ -49,7 +49,9 @@ Thumbs.db
 .claude/settings.local.json
 
 # Source documents (not redistributed; see README for where to download them)
-data/normas/
+data/normas/*
+# Source metadata is versioned; the PDFs are not redistributed.
+!data/normas/FUENTES.md
 
 # Personal project guide
 04-proyecto-c-granos-copilot.md

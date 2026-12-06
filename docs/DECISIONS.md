@@ -200,3 +200,42 @@ Decisiones de arquitectura cortas. Una entrada por decisión; si una decisión c
 - **Costo:** Meta cobra por mensaje de plantilla entregado, según categoría (marketing, utilidad, autenticación) y país del destinatario; un BSP suma su propio cargo. Hay que consultar la tarifa vigente de Meta antes de presupuestar: no la fijamos acá porque cambia.
 
 **Cuándo revisarla:** cuando el prototipo pase a una prueba con productores reales, o si la corredora ya tiene una cuenta de WhatsApp Business verificada.
+
+---
+
+## ADR-010: los chunks de tablas se guardan marcados; los valores de mermas salen de `config/`, no del RAG
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-05
+
+**Contexto:** El RAG de P2 indexa normas públicas (Normas XVII Soja, XII Maíz y XX Trigo Pan, reglamentos de futuros). Las tablas de esos PDF, como las de merma por humedad, se rompen al extraer el texto con pypdf: los valores quedan uno por línea, sin columnas y sin la fila a la que pertenecen. Un modelo que lea ese texto puede tomar una merma de otra fila o de otro grano, y la respuesta parecería respaldada porque la cita apunta a la página correcta. En la ingesta real, 4 de 213 chunks se detectaron como tablas (encabezados de las normas de soja y maíz, sección 12 de la de trigo).
+
+**Opciones:**
+1. Indexar las tablas como cualquier texto y dejar que el LLM las lea.
+2. Descartar los chunks de tablas en la ingesta.
+3. Guardarlos marcados (`chunks.es_tabla`), excluirlos de la búsqueda por defecto y responder los valores numéricos con una tool determinística que lee `config/`.
+4. Extraer las tablas con OCR o un parser de layout.
+
+**Decisión:** Opción 3. La ingesta marca como tabla un chunk con 8 o más líneas numéricas, o con al menos 40 % de líneas numéricas. `search_normas` no los devuelve (`nearest_chunks(include_tables=False)`). El valor de una merma lo calcula la tool `calc_merma` (C5) con `config/mermas_humedad.yaml`, que tiene documento, versión y página de cada valor. El prompt del RAG prohíbe dar valores de tablas de mermas y deriva a esa herramienta. El RAG explica el criterio de la norma (qué rubro, cómo se mide, qué base).
+
+Además, ninguna cita llega al usuario sin verificar:
+- **Formato:** cada afirmación lleva `[documento, sección, p. N]`.
+- **Validación:** una cita vale si el documento, la sección y la página coinciden con un pasaje recuperado en esa misma consulta. Las demás se borran del stream antes de mostrarse.
+- **Sin citas válidas:** la respuesta se reemplaza por "no encontré".
+
+**Umbral de relevancia:** `MIN_SCORE = 0.65` de similitud coseno. Lo calibramos el 2026-12-05 con 16 preguntas contra los embeddings reales:
+- **Preguntas sobre las normas:** sacaron entre 0,690 y 0,788.
+- **Preguntas ajenas** (clima, fútbol, dólar, recetas): entre 0,554 y 0,622.
+- **Preguntas vecinas al dominio** ("precio de la soja hoy": 0,714; "¿me conviene vender el trigo?": 0,681): superan el umbral. Las frenan el prompt y la verificación de citas, no el umbral.
+
+La muestra es chica: es un punto de partida, no una medición.
+
+**Trade-off:**
+- **Ganamos:** ningún número de merma sale de texto mal extraído, y todo número tiene una fuente con página.
+- **Resignamos:** las tablas de los reglamentos (horarios, márgenes) no se consultan por RAG hasta que haya una tool o un `config/` para ellas.
+- **Riesgos:** la detección es heurística. Puede marcar como tabla prosa con muchos números, o dejar pasar una tabla con mucho texto.
+
+**Cuándo revisarla:**
+- si las evals muestran preguntas legítimas sin respuesta porque el dato estaba en un chunk marcado como tabla;
+- si sumamos un extractor de layout que preserve filas y columnas dentro del límite de 512 MB de Render;
+- para el umbral, cuando haya un set de evals de RAG más grande que estas 16 preguntas.

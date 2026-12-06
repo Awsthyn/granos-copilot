@@ -13,6 +13,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -20,15 +21,20 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
+    text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from app.llm.base import EMBEDDING_DIMENSIONS
 
 GRANOS = ("soja", "maiz", "trigo", "girasol")
 TIPOS_PRECIO = ("pizarra", "futuro")
@@ -188,3 +194,46 @@ class Brief(Base):
     llm_attempts: Mapped[int] = mapped_column(Integer)
     provider: Mapped[str] = mapped_column(String(20))
     model: Mapped[str] = mapped_column(String(80))
+
+
+class Documento(Base):
+    """A public regulation PDF ingested for RAG (metadata from data/normas/FUENTES.md)."""
+
+    __tablename__ = "documentos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    archivo: Mapped[str] = mapped_column(String(200), unique=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    cita: Mapped[str] = mapped_column(String(80))
+    organismo: Mapped[str] = mapped_column(String(120))
+    url_fuente: Mapped[str] = mapped_column(String(300))
+    version: Mapped[str] = mapped_column(Text)
+    fecha_descarga: Mapped[date] = mapped_column(Date)
+    granos: Mapped[list[str]] = mapped_column(ARRAY(String(10)), server_default=text("'{}'"))
+    sha256: Mapped[str] = mapped_column(String(64))
+
+
+class Chunk(Base):
+    """A section-aligned piece of a document, with its pages and embedding."""
+
+    __tablename__ = "chunks"
+    __table_args__ = (
+        UniqueConstraint("documento_id", "orden", name="uq_chunks_documento_orden"),
+        CheckConstraint("pagina_desde <= pagina_hasta", name="ck_chunks_paginas"),
+        Index(
+            "ix_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    documento_id: Mapped[int] = mapped_column(ForeignKey("documentos.id", ondelete="CASCADE"))
+    orden: Mapped[int] = mapped_column(Integer)
+    seccion: Mapped[str] = mapped_column(String(80))
+    pagina_desde: Mapped[int] = mapped_column(Integer)
+    pagina_hasta: Mapped[int] = mapped_column(Integer)
+    texto: Mapped[str] = mapped_column(Text)
+    es_tabla: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
