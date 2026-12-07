@@ -378,19 +378,21 @@ function Evidence({
   campo,
   alertas,
   confianza,
+  className = "",
   children,
 }: {
   id: string;
   campo: CampoValidado | undefined;
   alertas: string[];
   confianza: Confianza;
+  className?: string;
   children: React.ReactNode;
 }) {
   const evidencia = campo?.evidencia
     ? `Del documento: “${campo.evidencia}”`
     : "El documento no trae este dato (o la IA no lo pudo respaldar).";
   return (
-    <div className="group relative">
+    <div className={`group relative ${className}`}>
       {children}
       <p id={`${id}-evidencia`} className="sr-only">
         {evidencia}
@@ -430,7 +432,14 @@ function Field({
   const style = `mt-1 w-full rounded-md border px-2 py-1.5 ${CONFIANZA_STYLE[confianza]}`;
   const describedBy = `${id}-evidencia`;
   return (
-    <Evidence id={id} campo={campo} alertas={alertas} confianza={confianza}>
+    // Free text (condiciones) spans both columns: half width cut sentences after a few words.
+    <Evidence
+      id={id}
+      campo={campo}
+      alertas={alertas}
+      confianza={confianza}
+      className={def.kind === "text" ? "sm:col-span-2" : ""}
+    >
       <label htmlFor={id} className="block text-sm font-medium">
         {def.label}
         {confianza !== "alta" && (
@@ -449,7 +458,7 @@ function Field({
           ))}
         </select>
       ) : def.kind === "text" ? (
-        <textarea id={id} value={value} rows={2} onChange={(e) => onChange(e.target.value)} aria-describedby={describedBy} className={style} />
+        <textarea id={id} value={value} rows={3} onChange={(e) => onChange(e.target.value)} aria-describedby={describedBy} className={style} />
       ) : (
         <input
           id={id}

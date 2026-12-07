@@ -35,6 +35,7 @@ from app.extraction.schema import (
     ResultadoExtraccion,
 )
 from app.repositories.agent_data import ProductorCandidate
+from app.services.brief_text import format_number
 from app.services.number_check import MONTH_NAMES, NUMBER_RE, parse_number
 from app.services.productor_match import resolve_candidates
 
@@ -469,6 +470,13 @@ def _check_missing(check: FieldCheck) -> None:
             _flag(check, name, "falta_dato", f"El documento no trae {name.replace('_', ' ')}.")
 
 
+def _amount(value: Decimal) -> str:
+    """For messages the reviewer reads: 1160000.0 -> '1.160.000', 352.5 -> '352,5'."""
+    exponent = value.normalize().as_tuple().exponent
+    decimals = -exponent if isinstance(exponent, int) and exponent < 0 else 0
+    return format_number(value, decimals)
+
+
 def _check_values(check: FieldCheck, rangos: RangosConfig, today: date) -> None:
     valor = {name: field.valor for name, field in check.campos.items()}
     if valor["toneladas"] is not None and Decimal(valor["toneladas"]) <= 0:
@@ -482,8 +490,9 @@ def _check_values(check: FieldCheck, rangos: RangosConfig, today: date) -> None:
                 check,
                 "precio",
                 "precio_fuera_de_rango",
-                f"{precio} {moneda}/t está fuera del rango plausible para {grano} "
-                f"({band.min:g} a {band.max:g} {moneda}/t, config/rangos_precios.yaml: criterio "
+                f"{_amount(amount)} {moneda}/t está fuera del rango plausible para {grano} "
+                f"({_amount(Decimal(str(band.min)))} a {_amount(Decimal(str(band.max)))} "
+                f"{moneda}/t, config/rangos_precios.yaml: criterio "
                 "operativo del escenario, no oficial). ¿Falta un cero o es otra moneda?",
             )
     fechas = {n: date.fromisoformat(v) for n in FECHAS if (v := valor[n]) is not None}

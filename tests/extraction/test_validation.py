@@ -308,3 +308,23 @@ def test_mapped_currency_still_needs_matching_evidence() -> None:
     fields = check_fields(ConfirmacionExtraida.model_validate(payload), texto)
 
     assert fields.campos["moneda"].valor is None
+
+
+def test_out_of_range_message_prints_amounts_the_argentine_way() -> None:
+    """Protects the reviewer's reading of the range; rejects '1.16e+06' or '57500' in the alert."""
+    texto = "Te confirmo 250 tn de soja. Precio: $ 57.500 por tonelada"
+    payload = with_fields(
+        MAIL_08,
+        precio=campo("57500", "$ 57.500 por tonelada"),
+        moneda=campo("ARS", "$ 57.500"),
+    )
+
+    fields = check_fields(ConfirmacionExtraida.model_validate(payload), texto)
+    result = check_document(
+        fields, candidatos=[VIZCACHERA], rangos=get_domain_config().rangos, today=TODAY
+    )
+
+    [mensaje] = [a.mensaje for a in result.alertas if a.codigo == "precio_fuera_de_rango"]
+    assert mensaje.startswith("57.500 ARS/t está fuera del rango plausible para soja (")
+    assert " a 1.160.000 ARS/t" in mensaje
+    assert "e+" not in mensaje
