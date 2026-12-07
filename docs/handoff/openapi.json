@@ -1,0 +1,1383 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "granos-copilot API",
+    "summary": "AI copilot prototype for a fictional Argentine grain brokerage.",
+    "description": "\nAI copilot for the trading desk of a **fictional** Argentine grain brokerage.\nPortfolio prototype: the company, people and documents are invented; market data\nand regulations, when used, are public and cited.\n\n- **P1** — daily market brief for producers (orchestrated by n8n).\n- **P2** — commercial assistant: prices, quality discounts, sold position and\n  futures hedging scenarios, with deterministic tools and RAG over public rules.\n- **P3** — sales confirmation intake: structured extraction with validations\n  and mandatory human review.\n\nNothing this API returns is investment advice.\n",
+    "license": {
+      "name": "Prototype — fictional company, not investment advice"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness probe",
+        "description": "Return `{\"status\": \"ok\"}` when the process is up.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/brief/daily": {
+      "get": {
+        "tags": [
+          "brief"
+        ],
+        "summary": "Today's market brief (generated once per day)",
+        "description": "Return today's brief. The first call of the day generates and stores it; later calls\nreturn the stored one (no LLM call) unless `force=true`.",
+        "operationId": "daily_brief_brief_daily_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Regenerate even if today's brief exists.",
+              "default": false,
+              "title": "Force"
+            },
+            "description": "Regenerate even if today's brief exists."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBriefResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/normas/ask": {
+      "post": {
+        "tags": [
+          "normas"
+        ],
+        "summary": "Answer a question from the regulations, with verified citations (SSE)",
+        "description": "Events: `sources`, `token`*, `citations`, `done`; or one `error`\n(`no_results`, `quota`, `llm_error`). Show `citations.texto_verificado` as the final text.",
+        "operationId": "ask_normas_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Ask the commercial assistant (tools + verified numbers, SSE)",
+        "description": "Events: `step`* {paso, tool, argumentos, etiqueta}, `token`* {texto},\n`sources` {fuentes}, `done` {run_id, cached, estado}; or `error` {code, message}.\n429 when the client IP exceeded AGENT_RATE_LIMIT_REQUESTS in the window.",
+        "operationId": "ask_agent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extractions": {
+      "post": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "Extract a sales confirmation (PDF or e-mail text) for human review",
+        "description": "Multipart with exactly one of `archivo` (PDF, 2 MB max) or `texto` (10.000 characters\nmax). The result is always `pendiente_revision`. 413 too large, 415 not a PDF, 422 no\nreadable text, 429 quota, 502 provider error.",
+        "operationId": "create_extraction_extractions_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_extraction_extractions_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraccionDetalle"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "List extractions, newest first",
+        "operationId": "list_all_extractions_get",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pendiente_revision",
+                    "aprobada",
+                    "rechazada"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExtraccionResumen"
+                  },
+                  "title": "Response List All Extractions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extractions/{extraccion_id}": {
+      "get": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "One extraction with its source text",
+        "operationId": "get_one_extractions__extraccion_id__get",
+        "parameters": [
+          {
+            "name": "extraccion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Extraccion Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraccionDetalle"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extractions/{extraccion_id}/pdf": {
+      "get": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "The original PDF, only while the extraction waits for review",
+        "description": "404 for mails, and for PDFs already approved or rejected (the file is deleted then).",
+        "operationId": "get_original_pdf_extractions__extraccion_id__pdf_get",
+        "parameters": [
+          {
+            "name": "extraccion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Extraccion Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extractions/{extraccion_id}/approve": {
+      "post": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "Approve with the final values",
+        "description": "Creates the operation (origen=extraccion) and one correction row per field, in one\ntransaction. 409 if the extraction was already approved or rejected.",
+        "operationId": "approve_extractions__extraccion_id__approve_post",
+        "parameters": [
+          {
+            "name": "extraccion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Extraccion Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Aprobacion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Aprobada"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extractions/{extraccion_id}/reject": {
+      "post": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "Reject with a reason",
+        "operationId": "reject_extractions__extraccion_id__reject_post",
+        "parameters": [
+          {
+            "name": "extraccion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Extraccion Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rechazo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rechazada"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics/extraction": {
+      "get": {
+        "tags": [
+          "extractions"
+        ],
+        "summary": "Field precision from real review corrections",
+        "operationId": "metrics_metrics_extraction_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Metrics Metrics Extraction Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feedback": {
+      "post": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Rate an answer",
+        "description": "👍 / 👎 on an agent answer, with an optional comment. Voting again replaces it.",
+        "operationId": "feedback_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Feedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics/usage": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Usage report for the business follow-up",
+        "operationId": "usage_metrics_usage_get",
+        "parameters": [
+          {
+            "name": "dias",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 30,
+              "title": "Dias"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Usage Metrics Usage Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/briefs": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Brief history, newest first (read-only, no LLM call)",
+        "operationId": "briefs_briefs_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Briefs Briefs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/productores": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Search producers by name (for the review form)",
+        "description": "Exact, contained or similar names (case and accents ignored), best first. Each result\nsays how it matched: the reviewer picks, the system never guesses.",
+        "operationId": "productores_productores_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 120,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Productores Productores Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AgentRequest": {
+        "properties": {
+          "pregunta": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Pregunta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pregunta"
+        ],
+        "title": "AgentRequest"
+      },
+      "Aprobacion": {
+        "properties": {
+          "revisado_por": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Revisado Por"
+          },
+          "productor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Productor Id"
+          },
+          "grano": {
+            "type": "string",
+            "enum": [
+              "soja",
+              "maiz",
+              "trigo",
+              "girasol"
+            ],
+            "title": "Grano"
+          },
+          "tipo_operacion": {
+            "type": "string",
+            "enum": [
+              "venta_disponible",
+              "venta_forward",
+              "a_fijar"
+            ],
+            "title": "Tipo Operacion"
+          },
+          "toneladas": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Toneladas"
+          },
+          "precio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precio"
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "ARS",
+              "USD"
+            ],
+            "title": "Moneda"
+          },
+          "fecha_cierre": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha Cierre"
+          },
+          "entrega_desde": {
+            "type": "string",
+            "format": "date",
+            "title": "Entrega Desde"
+          },
+          "entrega_hasta": {
+            "type": "string",
+            "format": "date",
+            "title": "Entrega Hasta"
+          },
+          "condiciones": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condiciones"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revisado_por",
+          "productor_id",
+          "grano",
+          "tipo_operacion",
+          "toneladas",
+          "moneda",
+          "fecha_cierre",
+          "entrega_desde",
+          "entrega_hasta"
+        ],
+        "title": "Aprobacion",
+        "description": "The values the reviewer approves: these, not the extracted ones, become the operation."
+      },
+      "Aprobada": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "estado": {
+            "type": "string",
+            "const": "aprobada",
+            "title": "Estado",
+            "default": "aprobada"
+          },
+          "operacion_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operacion Id"
+          },
+          "campos_corregidos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Campos Corregidos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "operacion_id",
+          "campos_corregidos"
+        ],
+        "title": "Aprobada"
+      },
+      "AskRequest": {
+        "properties": {
+          "pregunta": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Pregunta"
+          },
+          "grano": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "soja",
+                  "maiz",
+                  "trigo",
+                  "girasol"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grano"
+          },
+          "k": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "K",
+            "default": 5
+          }
+        },
+        "type": "object",
+        "required": [
+          "pregunta"
+        ],
+        "title": "AskRequest"
+      },
+      "Body_create_extraction_extractions_post": {
+        "properties": {
+          "archivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo",
+            "description": "PDF de hasta 2 MB"
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto",
+            "description": "Texto de un mail"
+          }
+        },
+        "type": "object",
+        "title": "Body_create_extraction_extractions_post"
+      },
+      "DailyBrief": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Titulo",
+            "description": "Título corto del informe."
+          },
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 3,
+            "title": "Bullets",
+            "description": "Entre 3 y 5 puntos breves, uno por idea, con las cifras del snapshot."
+          },
+          "cierre": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Cierre",
+            "description": "Una sola línea de cierre."
+          },
+          "cifras_usadas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cifras Usadas",
+            "description": "Cada cifra que aparece en el texto, copiada tal cual (p. ej. '$ 575.000/t')."
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo",
+          "bullets",
+          "cierre",
+          "cifras_usadas"
+        ],
+        "title": "DailyBrief",
+        "description": "What the LLM must return. Constraints here are for the model's output."
+      },
+      "DailyBriefResponse": {
+        "properties": {
+          "brief": {
+            "$ref": "#/components/schemas/DailyBrief"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto"
+          },
+          "texto_telegram": {
+            "type": "string",
+            "title": "Texto Telegram",
+            "description": "Listo para Telegram con parse_mode=MarkdownV2."
+          },
+          "fallback": {
+            "type": "boolean",
+            "title": "Fallback"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "snapshot_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Snapshot Date"
+          },
+          "brief_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Brief Date"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "description": "True si se devolvió el informe ya generado hoy."
+          }
+        },
+        "type": "object",
+        "required": [
+          "brief",
+          "texto",
+          "texto_telegram",
+          "fallback",
+          "fallback_reason",
+          "stale",
+          "snapshot_date",
+          "brief_date",
+          "cached"
+        ],
+        "title": "DailyBriefResponse",
+        "description": "What GET /brief/daily returns."
+      },
+      "ExtraccionDetalle": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "origen": {
+            "type": "string",
+            "title": "Origen"
+          },
+          "archivo_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Nombre"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado"
+          },
+          "texto_fuente": {
+            "type": "string",
+            "title": "Texto Fuente"
+          },
+          "resultado": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Resultado"
+          },
+          "revisado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisado Por"
+          },
+          "revisado_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisado At"
+          },
+          "motivo_rechazo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Rechazo"
+          },
+          "operacion_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operacion Id"
+          },
+          "prompt_version": {
+            "type": "string",
+            "title": "Prompt Version"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "tiene_pdf": {
+            "type": "boolean",
+            "title": "Tiene Pdf"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "origen",
+          "archivo_nombre",
+          "estado",
+          "texto_fuente",
+          "resultado",
+          "revisado_por",
+          "revisado_at",
+          "motivo_rechazo",
+          "operacion_id",
+          "prompt_version",
+          "provider",
+          "model",
+          "tiene_pdf"
+        ],
+        "title": "ExtraccionDetalle"
+      },
+      "ExtraccionResumen": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "origen": {
+            "type": "string",
+            "title": "Origen"
+          },
+          "archivo_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Nombre"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado"
+          },
+          "productor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productor"
+          },
+          "alertas": {
+            "type": "integer",
+            "title": "Alertas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "origen",
+          "archivo_nombre",
+          "estado",
+          "productor",
+          "alertas"
+        ],
+        "title": "ExtraccionResumen"
+      },
+      "Feedback": {
+        "properties": {
+          "run_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Run Id"
+          },
+          "valor": {
+            "type": "string",
+            "enum": [
+              "positivo",
+              "negativo"
+            ],
+            "title": "Valor"
+          },
+          "comentario": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comentario"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "valor"
+        ],
+        "title": "Feedback"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthResponse"
+      },
+      "Rechazada": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "estado": {
+            "type": "string",
+            "const": "rechazada",
+            "title": "Estado",
+            "default": "rechazada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Rechazada"
+      },
+      "Rechazo": {
+        "properties": {
+          "revisado_por": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Revisado Por"
+          },
+          "motivo": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Motivo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revisado_por",
+          "motivo"
+        ],
+        "title": "Rechazo"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
