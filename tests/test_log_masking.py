@@ -2,6 +2,7 @@ import logging
 from collections.abc import Iterator
 
 import pytest
+from uvicorn.logging import AccessFormatter
 
 from app.core.log_masking import (
     CUIT_MASK,
@@ -69,6 +70,43 @@ def test_traceback_text_is_masked(masked_logging: None, caplog: pytest.LogCaptur
             logging.getLogger("test.masking").exception("falló la carga")
     assert CUIT not in caplog.text
     assert "ValueError" in caplog.text
+
+
+def test_uvicorn_access_log_keeps_its_arguments(masked_logging: None) -> None:
+    """Protects uvicorn's access log in the container; rejects records whose args were dropped."""
+
+    record = logging.getLogger("uvicorn.access").makeRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("172.17.0.1:50962", "GET", "/health", "1.1", 200),
+        None,
+    )
+
+    line = AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s').format(record)
+
+    assert line == '172.17.0.1:50962 - "GET /health HTTP/1.1" 200 OK'
+
+
+def test_access_log_path_with_cuit_is_masked_and_still_formats(masked_logging: None) -> None:
+    """Protects CUITs in request paths; rejects a CUIT in the access log or a broken log line."""
+
+    record = logging.getLogger("uvicorn.access").makeRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("172.17.0.1:50962", "GET", f"/productores/{CUIT}", "1.1", 200),
+        None,
+    )
+
+    line = AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s').format(record)
+
+    assert CUIT not in line
+    assert f"/productores/{CUIT_MASK}" in line
 
 
 def test_create_app_installs_masking_once() -> None:

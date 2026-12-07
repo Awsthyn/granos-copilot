@@ -382,3 +382,30 @@ La muestra es chica: es un punto de partida, no una medición.
   - Una línea de log de más de 500 caracteres se corta aunque sea útil.
 
 **Cuándo revisarla:** con un plan pago de LLM (los evals pueden pasar a correr por cada PR que toque prompts), o cuando haya datos reales (revisar también la retención en las tablas, ver `docs/RISKS.md`).
+
+## ADR-015: la API corre en Docker en Render Free y migra al arrancar, con un lock
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-07
+
+**Contexto:** La fase C10 publica la API en Render Free. Render no tiene comando previo al deploy, el disco es efímero, la máquina tiene 512 MB y se duerme sin tráfico. CLAUDE.md pide no migrar implícitamente en cada arranque sin un lock. Además, detrás de Render todas las conexiones llegan desde su proxy: el límite de consultas por IP del agente (ADR-011) vería a todos los visitantes como uno solo.
+
+**Opciones:**
+1. Migrar a mano (`uv run alembic upgrade head`) antes de cada deploy que cambie el esquema.
+2. Migrar al arrancar el contenedor, sin coordinación.
+3. Migrar al arrancar el contenedor bajo un advisory lock de Postgres.
+
+**Decisión:**
+- **Opción 3.** El contenedor corre `python -m app.scripts.start`: `alembic upgrade head` y después uvicorn con un solo worker. Si la migración falla, el proceso sale con código 1 sin abrir el puerto. `alembic/env.py` toma un advisory lock de sesión (`app/db/migration_lock.py`) sobre la URL directa de Neon antes de migrar: si dos instancias arrancan a la vez, la segunda espera (hasta 120 s, con error claro si se pasa) y encuentra el esquema al día. El comando a mano sigue sirviendo, con el mismo lock.
+- Imagen multi-stage con `uv sync --locked --no-dev`, usuario no root y solo `app/`, `alembic/` y `config/`. `data/` no entra: las cargas corren desde una máquina con el repo, contra Neon.
+- La IP del cliente sale de un header que el borde reescribe siempre (`CLIENT_IP_HEADER`, en Render `CF-Connecting-IP`), nunca de `X-Forwarded-For`, cuyo primer valor lo escribe el cliente. Vacío (local), se usa la dirección del socket.
+- `render.yaml` como Blueprint de referencia: región Ohio (la misma que Neon), health check en `/health` y secretos con `sync: false`.
+
+**Trade-off:**
+- **Ganamos:** un deploy que deja el esquema al día sin pasos a mano, sin riesgo de dos migraciones a la vez, y un límite de consultas que separa a los visitantes.
+- **Resignamos:**
+  - Cada arranque en frío abre una conexión directa a Neon y suma unos segundos, aunque no haya nada que migrar.
+  - Una migración lenta demora el arranque; Render la puede dar por caída si supera su timeout.
+  - Si Render deja de estar detrás de Cloudflare, `CF-Connecting-IP` desaparece y todos vuelven a compartir el límite (o, si alguien llega directo, podría elegir su IP): hay que revisar la variable.
+
+**Cuándo revisarla:** con un plan que tenga pre-deploy (la migración pasa ahí), con migraciones que no se puedan aplicar sin downtime, o si cambia el proxy delante de Render.

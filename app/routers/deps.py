@@ -104,6 +104,20 @@ def get_extraction_llm(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
 
 
+def client_ip(request: Request, header: str) -> str:
+    """The client address: `header` when configured and sent, else the socket peer.
+
+    Behind Render every socket peer is the proxy, so without CLIENT_IP_HEADER all visitors
+    would share one rate-limit budget. X-Forwarded-For is not used: its first entry is
+    whatever the client wrote.
+    """
+    if header:
+        value = request.headers.get(header, "").strip()
+        if value:
+            return value
+    return request.client.host if request.client else "unknown"
+
+
 async def enforce_agent_rate_limit(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings_dep)],
@@ -111,8 +125,8 @@ async def enforce_agent_rate_limit(
 ) -> None:
     """429 past AGENT_RATE_LIMIT_REQUESTS per client IP per window, counting every request that
     spends LLM quota (/agent and /extractions share the budget). The IP is hashed before it
-    is stored. Behind Render's proxy, run uvicorn with --proxy-headers so this sees the client."""
-    host = request.client.host if request.client else "unknown"
+    is stored."""
+    host = client_ip(request, settings.client_ip_header)
     client_key = hashlib.sha256(host.encode()).hexdigest()
     window = settings.agent_rate_limit_window_seconds
     async with sessions.begin() as session:

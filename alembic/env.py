@@ -3,7 +3,9 @@
 The database URL is taken, in order, from:
 1. `config.attributes["database_url"]` (set programmatically, e.g. by tests),
 2. DATABASE_URL_DIRECT, then DATABASE_URL (via app settings).
-Migrations should use the direct (non-pooled) Neon URL.
+Migrations should use the direct (non-pooled) Neon URL: the advisory lock that serializes
+concurrent runs (app/db/migration_lock.py) is session-level and does not belong behind
+PgBouncer.
 """
 
 import asyncio
@@ -13,6 +15,7 @@ from alembic import context
 from sqlalchemy.engine import Connection
 
 from app.core.config import get_settings
+from app.db.migration_lock import migration_lock
 from app.db.models import Base
 from app.db.session import create_engine
 
@@ -54,7 +57,7 @@ def do_run_migrations(connection: Connection) -> None:
 
 async def run_async_migrations() -> None:
     engine = create_engine(_database_url())
-    async with engine.connect() as connection:
+    async with engine.connect() as connection, migration_lock(connection):
         await connection.run_sync(do_run_migrations)
     await engine.dispose()
 

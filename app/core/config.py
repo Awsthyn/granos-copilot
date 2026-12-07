@@ -49,6 +49,12 @@ class Settings(BaseSettings):
 
     # HTTP
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list[str])
+    # Port the server listens on (Render sets PORT; app/scripts/start.py reads it).
+    port: int = Field(default=8000, gt=0, lt=65536)
+    # A header the edge proxy always overwrites with the client address, used for the agent's
+    # per-IP rate limit. On Render (behind Cloudflare): CF-Connecting-IP. Leave empty where no
+    # such proxy is in front: anyone could send the header and pick their own address.
+    client_ip_header: str = ""
 
     # P1 daily brief: delivery (Telegram) and the token n8n sends to trigger it.
     telegram_bot_token: SecretStr | None = None

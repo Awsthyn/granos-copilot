@@ -32,8 +32,8 @@ uv run pytest                 # sin claves ni red: usa un proveedor falso
 docker compose up -d db-test
 uv run pytest                 # sin Docker, los tests de base se saltean localmente (en CI fallan)
 
-# Migraciones (Render no corre comandos previos al deploy: se corren a mano, con la URL directa)
-uv run alembic upgrade head   # usa DATABASE_URL_DIRECT
+# Migraciones a mano (el contenedor las corre solo al arrancar, ver "Deploy")
+uv run alembic upgrade head   # usa DATABASE_URL_DIRECT, bajo el mismo lock que el contenedor
 
 # Evals con el proveedor real (gastan cuota; nunca en CI). Ver evals/README.md
 uv run python -m evals.run all
@@ -44,6 +44,22 @@ cp .env.example .env.local
 npm install
 npm run dev
 ```
+
+### Deploy (API en Render, web en Vercel)
+
+La API corre en Docker. Al arrancar, el contenedor aplica las migraciones pendientes bajo un lock de Postgres y después levanta uvicorn con un solo worker; si la migración falla, no arranca (ADR-015).
+
+```bash
+# Probar la imagen en local contra la base de .env (el puerto imita al de Render)
+docker build -t granos-copilot-api .
+docker run --rm --env-file .env -e PORT=10000 -p 10000:10000 --memory 512m granos-copilot-api
+curl http://localhost:10000/health   # {"status":"ok"}
+```
+
+- **Render:** Dashboard > New > Blueprint con este repo ([`render.yaml`](render.yaml)). Pide los secretos: `DATABASE_URL`, `DATABASE_URL_DIRECT`, `DATABASE_URL_READONLY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` (solo con Anthropic), `BRIEF_API_TOKEN` y `CORS_ORIGINS` (la URL de Vercel). El resto ya viene con valor, incluido `CLIENT_IP_HEADER=CF-Connecting-IP` para el límite de consultas por IP.
+- **Vercel:** Root Directory `web`; variables `NEXT_PUBLIC_API_URL` y `API_URL` (la URL de Render) y `BRIEF_API_TOKEN` (la misma que en Render).
+- **n8n** sigue local: en el nodo "Configuración" del workflow, `API_BASE_URL` pasa a ser la URL de Render.
+- Render Free se duerme sin tráfico: la primera consulta tarda alrededor de un minuto. La web muestra "despertando el servidor" mientras tanto.
 
 ### Usuario de solo lectura (herramientas del agente)
 

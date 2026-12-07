@@ -1,8 +1,9 @@
 """Keep CUITs and long document text out of the logs.
 
 Installed once by `create_app`: every log record (ours, uvicorn's, SQLAlchemy's) passes
-through `MaskingRecordFactory`, which formats the message, masks CUIT-shaped numbers and
-cuts what is left to `MAX_MESSAGE_CHARS`. Tracebacks get the same treatment with a larger
+through `MaskingRecordFactory`, which masks CUIT-shaped numbers and cuts the text to about
+`MAX_MESSAGE_CHARS`: in the %-args when that is enough, so formatters that read them keep
+working, else in the formatted message. Tracebacks get the same treatment with a larger
 budget. A record therefore never carries a full confirmation or mail, whatever the caller
 passed in. SQLAlchemy is also built with `hide_parameters=True` (see app/db/session.py), so
 bound values never reach an exception message in the first place.
@@ -41,6 +42,31 @@ def mask_text(text: str, limit: int = MAX_MESSAGE_CHARS, *, keep_tail: bool = Fa
     return masked[:limit] + _CUT_MARK.format(n=cut)
 
 
+def _masked_args(record: logging.LogRecord) -> tuple[object, ...] | None:
+    """The record's %-args with each string masked and cut to its share of the budget, or
+    None when that is not enough: then the caller replaces the message with masked text.
+
+    None when there are no tuple args, when the masked args no longer fit the format string,
+    or when a CUIT or too much text would still reach the formatted message (a CUIT in the
+    format string itself or in a non-string argument).
+    """
+    args = record.args
+    if not isinstance(args, tuple) or not args:
+        return None
+    share = max((MAX_MESSAGE_CHARS - len(str(record.msg))) // len(args), 20)
+    masked = tuple(mask_text(a, share) if isinstance(a, str) else a for a in args)
+    try:
+        formatted = str(record.msg) % masked
+    except Exception:
+        return None
+    longest_mark = len(_CUT_MARK.format(n=10**9))
+    if mask_cuit(formatted) != formatted:
+        return None
+    if len(formatted) > MAX_MESSAGE_CHARS + longest_mark * len(args):
+        return None
+    return masked
+
+
 class MaskingRecordFactory:
     """A `logging` record factory that wraps the previous one and masks what it built."""
 
@@ -49,12 +75,18 @@ class MaskingRecordFactory:
 
     def __call__(self, *args: Any, **kwargs: Any) -> logging.LogRecord:
         record: logging.LogRecord = self.previous(*args, **kwargs)
-        try:
-            message = record.getMessage()
-        except Exception:  # a bad format string must not break logging
-            message = str(record.msg)
-        record.msg = mask_text(message)
-        record.args = None
+        masked_args = _masked_args(record)
+        if masked_args is not None:
+            # Keep the arguments: some formatters read them (uvicorn's access log unpacks
+            # client, method, path, version and status from record.args).
+            record.args = masked_args
+        else:
+            try:
+                message = record.getMessage()
+            except Exception:  # a bad format string must not break logging
+                message = str(record.msg)
+            record.msg = mask_text(message)
+            record.args = None
         if record.exc_info and record.exc_info[1] is not None:
             # Formatters reuse a pre-set exc_text instead of formatting exc_info again.
             formatted = "".join(traceback.format_exception(*record.exc_info)).rstrip("\n")
