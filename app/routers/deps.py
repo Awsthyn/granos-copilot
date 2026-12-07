@@ -1,6 +1,7 @@
 """Shared FastAPI dependencies: settings, DB sessions, LLM factory, clock and auth."""
 
 import hashlib
+import logging
 import secrets
 from datetime import date, datetime
 from typing import Annotated
@@ -23,6 +24,10 @@ from app.services.daily_brief import LLMFactory
 BUSINESS_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
 
 _bearer = HTTPBearer(auto_error=False)
+
+logger = logging.getLogger(__name__)
+# CLIENT_IP_HEADER names already reported missing in this process (see client_ip).
+_warned_missing_headers: set[str] = set()
 
 
 def get_settings_dep(request: Request) -> Settings:
@@ -115,6 +120,15 @@ def client_ip(request: Request, header: str) -> str:
         value = request.headers.get(header, "").strip()
         if value:
             return value
+        if header not in _warned_missing_headers:
+            # Once per process: on Render it means the edge stopped sending the header and
+            # every visitor now shares one budget (ADR-015).
+            _warned_missing_headers.add(header)
+            logger.warning(
+                "CLIENT_IP_HEADER %s missing from a request; rate limit falls back to the "
+                "socket peer",
+                header,
+            )
     return request.client.host if request.client else "unknown"
 
 

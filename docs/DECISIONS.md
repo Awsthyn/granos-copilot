@@ -398,7 +398,7 @@ La muestra es chica: es un punto de partida, no una medición.
 **Decisión:**
 - **Opción 3.** El contenedor corre `python -m app.scripts.start`: `alembic upgrade head` y después uvicorn con un solo worker. Si la migración falla, el proceso sale con código 1 sin abrir el puerto. `alembic/env.py` toma un advisory lock de sesión (`app/db/migration_lock.py`) sobre la URL directa de Neon antes de migrar: si dos instancias arrancan a la vez, la segunda espera (hasta 120 s, con error claro si se pasa) y encuentra el esquema al día. El comando a mano sigue sirviendo, con el mismo lock.
 - Imagen multi-stage con `uv sync --locked --no-dev`, usuario no root y solo `app/`, `alembic/` y `config/`. `data/` no entra: las cargas corren desde una máquina con el repo, contra Neon.
-- La IP del cliente sale de un header que el borde reescribe siempre (`CLIENT_IP_HEADER`, en Render `CF-Connecting-IP`), nunca de `X-Forwarded-For`, cuyo primer valor lo escribe el cliente. Vacío (local), se usa la dirección del socket.
+- La IP del cliente sale de un header que el borde reescribe siempre (`CLIENT_IP_HEADER`, en Render `CF-Connecting-IP`), nunca de `X-Forwarded-For`, cuyo primer valor lo escribe el cliente. Vacío (local), se usa la dirección del socket. Si está configurado y un pedido no lo trae, la API lo avisa en el log una vez por proceso.
 - `render.yaml` como Blueprint de referencia: región Ohio (la misma que Neon), health check en `/health` y secretos con `sync: false`.
 
 **Trade-off:**
